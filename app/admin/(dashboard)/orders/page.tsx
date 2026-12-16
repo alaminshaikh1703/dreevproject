@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Printer, RefreshCw, X } from "lucide-react";
+import { Printer, RefreshCw, Trash2, X } from "lucide-react";
 import { formatPrice } from "@/src/config/store";
 import {
   ThermalReceiptModal,
@@ -46,6 +46,11 @@ export default function AdminOrdersPage() {
 
   const [printOrder, setPrintOrder] = useState<OrderRow | null>(null);
   const [exchangeOrder, setExchangeOrder] = useState<OrderRow | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // Return & Exchange modal state
   const [returnQtyMap, setReturnQtyMap] = useState<Record<string, number>>({});
@@ -166,6 +171,52 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const handleDeleteOrder = async (order: OrderRow) => {
+    const unreturnedQty = order.items.reduce(
+      (sum, item) => sum + Math.max(0, item.quantity - item.returnedQty),
+      0
+    );
+    const confirmMsg =
+      unreturnedQty > 0
+        ? `Delete order ${order.invoiceNo}?\n\n${unreturnedQty} item${unreturnedQty === 1 ? "" : "s"} will be returned to inventory and their serialized barcodes will become available again.`
+        : `Delete order ${order.invoiceNo} permanently?\n\nAll items from this order were already returned to inventory.`;
+
+    if (!window.confirm(confirmMsg)) return;
+
+    setDeletingId(order.id);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: data?.error || `Failed to delete order (HTTP ${res.status}).`,
+        });
+        return;
+      }
+
+      setOrders((prev) => prev.filter((o) => o.id !== order.id));
+      const restored = Number(data?.restoredQty ?? 0);
+      setFeedback({
+        type: "success",
+        text:
+          restored > 0
+            ? `Order ${order.invoiceNo} deleted — ${restored} item${restored === 1 ? "" : "s"} returned to inventory.`
+            : `Order ${order.invoiceNo} deleted.`,
+      });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: `Network error while deleting order ${order.invoiceNo}.`,
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       <div>
@@ -176,6 +227,27 @@ export default function AdminOrdersPage() {
           Orders, Returns &amp; Exchanges
         </h2>
       </div>
+
+      {/* Feedback Banner */}
+      {feedback && (
+        <div
+          className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-[13px] ${
+            feedback.type === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-700"
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Dismiss message"
+            className="shrink-0 rounded-lg p-1 opacity-70 hover:opacity-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#ECEEF2] bg-white p-4 sm:grid-cols-3">
@@ -285,6 +357,17 @@ export default function AdminOrdersPage() {
                       >
                         <RefreshCw className="h-3 w-3" />
                         <span>Return / Exchange</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === o.id}
+                        onClick={() => void handleDeleteOrder(o)}
+                        title="Delete order & restore inventory"
+                        aria-label={`Delete order ${o.invoiceNo}`}
+                        className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-white px-2.5 py-1 font-sans text-[11px] font-semibold text-red-600 transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>{deletingId === o.id ? "..." : "Delete"}</span>
                       </button>
                     </div>
                   </td>
