@@ -159,8 +159,14 @@ export async function PATCH(
                 barcodePrefix: prefix,
                 nextSerial,
                 costPrice: canEditCost ? (v.costPrice ?? null) : match.costPrice,
-                regularPrice: v.regularPrice ?? null,
-                salePrice: v.salePrice ?? null,
+                regularPrice:
+                  v.regularPrice && v.regularPrice !== productData.regularPrice
+                    ? v.regularPrice
+                    : null,
+                salePrice:
+                  v.salePrice && v.salePrice !== productData.salePrice
+                    ? v.salePrice
+                    : null,
                 stock: v.stock,
                 lowStockThreshold: v.lowStockThreshold,
                 batchCode: v.batchCode || productData.batchCode || null,
@@ -189,8 +195,14 @@ export async function PATCH(
                 barcodePrefix,
                 nextSerial: Math.max(0, v.stock) + 1,
                 costPrice: canEditCost ? (v.costPrice ?? null) : null,
-                regularPrice: v.regularPrice ?? null,
-                salePrice: v.salePrice ?? null,
+                regularPrice:
+                  v.regularPrice && v.regularPrice !== productData.regularPrice
+                    ? v.regularPrice
+                    : null,
+                salePrice:
+                  v.salePrice && v.salePrice !== productData.salePrice
+                    ? v.salePrice
+                    : null,
                 stock: v.stock,
                 lowStockThreshold: v.lowStockThreshold,
                 batchCode: v.batchCode || productData.batchCode || null,

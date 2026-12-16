@@ -281,12 +281,17 @@ function buildInitialColorBlocks(
     const colorName = v.option1Value.trim() || "Black";
     const key = colorName.toLowerCase();
     const existing = groupMap.get(key);
+    const mainRegStr = initial.regularPrice ? String(initial.regularPrice) : "";
+    const mainSaleStr = initial.salePrice ? String(initial.salePrice) : "";
     const sizeEntry: SizeEntry = {
       id: v.id,
       size: v.option2Value.trim() || "One Size",
       stock: v.stock,
-      specialPrice: v.regularPrice,
-      salePrice: v.salePrice,
+      // Only treat variant price as a per-size override when it differs from the product's main price
+      specialPrice:
+        v.regularPrice && v.regularPrice !== mainRegStr ? v.regularPrice : "",
+      salePrice:
+        v.salePrice && v.salePrice !== mainSaleStr ? v.salePrice : "",
       costPrice: v.costPrice,
       sku: v.sku,
       barcode: v.barcode,

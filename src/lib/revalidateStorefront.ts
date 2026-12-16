@@ -11,6 +11,7 @@ export function revalidateStorefront(productSlugs: string[] = []) {
     revalidatePath("/shop");
     revalidatePath("/admin");
     revalidatePath("/admin/products");
+    revalidatePath("/admin/pos");
     for (const slug of productSlugs) {
       if (slug) {
         revalidatePath(`/product/${slug}`);

@@ -282,9 +282,14 @@ export async function POST(request: Request) {
               barcode,
               barcodePrefix,
               nextSerial: Math.max(0, r.stock) + 1,
-              costPrice: canEditCost ? r.costPrice : null,
-              regularPrice: r.regularPrice,
-              salePrice: r.salePrice,
+              costPrice: canEditCost
+                ? r.costPrice !== lead.costPrice
+                  ? r.costPrice
+                  : null
+                : null,
+              regularPrice:
+                r.regularPrice !== lead.regularPrice ? r.regularPrice : null,
+              salePrice: r.salePrice !== lead.salePrice ? r.salePrice : null,
               stock: r.stock,
               lowStockThreshold: r.lowStockThreshold,
               batchCode: r.batchCode ?? lead.batchCode,

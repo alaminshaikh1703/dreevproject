@@ -111,6 +111,11 @@ async function buildVariantScanPayload(
   };
 }
 
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+  Pragma: "no-cache",
+} as const;
+
 export async function GET(request: Request) {
   const session = await getAdminSession();
   if (!session) {
@@ -128,8 +133,8 @@ export async function GET(request: Request) {
       prisma.productVariant.findMany({
         where: { isActive: true, product: { isActive: true } },
         select: posVariantSelect,
-        orderBy: [{ stock: "desc" }, { product: { name: "asc" } }],
-        take: 150,
+        orderBy: [{ stock: "desc" }, { product: { createdAt: "desc" } }],
+        take: 250,
       }),
       prisma.category.findMany({
         where: { isActive: true },
@@ -142,12 +147,15 @@ export async function GET(request: Request) {
       }),
     ]);
 
-    return NextResponse.json({
-      variants: variants.map(formatVariantDto),
-      categories,
-      bkashNumber: settings?.bkashNumber ?? "",
-      nagadNumber: settings?.nagadNumber ?? "",
-    });
+    return NextResponse.json(
+      {
+        variants: variants.map(formatVariantDto),
+        categories,
+        bkashNumber: settings?.bkashNumber ?? "",
+        nagadNumber: settings?.nagadNumber ?? "",
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   }
 
   // Exact scan lookup: check serialized ProductUnit FIRST, then fallback to variant barcode/SKU
@@ -208,7 +216,7 @@ export async function GET(request: Request) {
         barcode: unit.barcode,
         serialNumber: unit.serialNumber,
       });
-      return NextResponse.json(payload);
+      return NextResponse.json(payload, { headers: NO_STORE_HEADERS });
     }
 
     // Fallback: manual catalog card click or legacy variant barcode/SKU
@@ -232,7 +240,7 @@ export async function GET(request: Request) {
     }
 
     const payload = await buildVariantScanPayload(variant, null);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: NO_STORE_HEADERS });
   }
 
   // Live manual search
@@ -240,6 +248,7 @@ export async function GET(request: Request) {
     const matches = await prisma.productVariant.findMany({
       where: {
         isActive: true,
+        product: { isActive: true },
         OR: [
           { barcode: { contains: q, mode: "insensitive" } },
           { barcodePrefix: { contains: q, mode: "insensitive" } },
@@ -249,14 +258,15 @@ export async function GET(request: Request) {
         ],
       },
       select: posVariantSelect,
-      take: 20,
-      orderBy: { stock: "desc" },
+      take: 30,
+      orderBy: [{ stock: "desc" }, { product: { createdAt: "desc" } }],
     });
 
-    return NextResponse.json({
-      variants: matches.map(formatVariantDto),
-    });
+    return NextResponse.json(
+      { variants: matches.map(formatVariantDto) },
+      { headers: NO_STORE_HEADERS }
+    );
   }
 
-  return NextResponse.json({ variants: [] });
+  return NextResponse.json({ variants: [] }, { headers: NO_STORE_HEADERS });
 }

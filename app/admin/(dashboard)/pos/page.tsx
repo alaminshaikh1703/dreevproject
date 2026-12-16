@@ -88,6 +88,8 @@ function playTone(type: "ok" | "err", muted: boolean) {
 export default function AdminPosPage() {
   const { t } = useAdminLang();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const lastCatalogFetchRef = useRef<number>(0);
+  const catalogInFlightRef = useRef<boolean>(false);
   const [thumbFailedId, setThumbFailedId] = useState<string | null>(null);
 
   // Catalog & merchant numbers
@@ -182,22 +184,84 @@ export default function AdminPosPage() {
     }
   }, [cart, cartHydrated]);
 
-  // Preload clickable POS catalog + store merchant numbers
-  const loadCatalog = useCallback(async () => {
-    const res = await fetch("/api/admin/pos/scan?catalog=1");
-    if (!res.ok) return;
-    const data = await res.json();
-    setCatalogVariants(data.variants ?? []);
-    setCategories(data.categories ?? []);
-    setBkashNumber(data.bkashNumber ?? "");
-    setNagadNumber(data.nagadNumber ?? "");
+  // Preload clickable POS catalog + store merchant numbers (deduped & throttled to keep Hostnin server light)
+  const loadCatalog = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (catalogInFlightRef.current) return;
+    if (!force && now - lastCatalogFetchRef.current < 15000) return;
+
+    catalogInFlightRef.current = true;
+    lastCatalogFetchRef.current = now;
+    try {
+      const res = await fetch(`/api/admin/pos/scan?catalog=1&_t=${now}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const freshVariants: PosVariant[] = data.variants ?? [];
+      setCatalogVariants(freshVariants);
+      setCategories(data.categories ?? []);
+      setBkashNumber(data.bkashNumber ?? "");
+      setNagadNumber(data.nagadNumber ?? "");
+
+      // Keep any items already in the POS cart synced with updated prices/stock (skip state write if unchanged)
+      if (freshVariants.length > 0) {
+        const byId = new Map(freshVariants.map((v) => [v.id, v]));
+        setCart((prev) => {
+          if (prev.length === 0) return prev;
+          let changed = false;
+          const next = prev.map((line) => {
+            const latest = byId.get(line.id);
+            if (!latest) return line;
+            if (
+              line.productName === latest.productName &&
+              line.variantLabel === latest.variantLabel &&
+              line.stock === latest.stock &&
+              line.unitPrice === latest.unitPrice &&
+              line.regularPrice === latest.regularPrice &&
+              line.salePrice === latest.salePrice
+            ) {
+              return line;
+            }
+            changed = true;
+            return {
+              ...line,
+              productName: latest.productName,
+              variantLabel: latest.variantLabel,
+              stock: latest.stock,
+              unitPrice: latest.unitPrice,
+              regularPrice: latest.regularPrice,
+              salePrice: latest.salePrice,
+            };
+          });
+          return changed ? next : prev;
+        });
+      }
+    } catch {
+      // Non-blocking refresh
+    } finally {
+      catalogInFlightRef.current = false;
+    }
   }, []);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
-      void loadCatalog();
+      void loadCatalog(true);
     }, 0);
     return () => window.clearTimeout(id);
+  }, [loadCatalog]);
+
+  // Gently refresh POS catalog when returning to this tab (throttled to at most once per 15s)
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void loadCatalog(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [loadCatalog]);
 
   const flashItem = (id: string) => {
@@ -293,7 +357,8 @@ export default function AdminPosPage() {
       const clean = code.trim();
       if (!clean) return;
       const res = await fetch(
-        `/api/admin/pos/scan?code=${encodeURIComponent(clean)}`
+        `/api/admin/pos/scan?code=${encodeURIComponent(clean)}&_t=${Date.now()}`,
+        { cache: "no-store" }
       );
       const data = await res.json();
       if (!res.ok || !data.variant) {
@@ -474,7 +539,7 @@ export default function AdminPosPage() {
       setSplitNagad("0");
       setSplitCard("0");
       setExtrasOpen(false);
-      void loadCatalog();
+      void loadCatalog(true);
     } catch {
       setFeedback({ type: "err", text: "Network error during checkout" });
     } finally {

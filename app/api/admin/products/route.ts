@@ -179,8 +179,14 @@ export async function POST(request: Request) {
         barcodePrefix,
         nextSerial: Math.max(0, v.stock) + 1,
         costPrice: v.costPrice ?? null,
-        regularPrice: v.regularPrice ?? null,
-        salePrice: v.salePrice ?? null,
+        regularPrice:
+          v.regularPrice && v.regularPrice !== productData.regularPrice
+            ? v.regularPrice
+            : null,
+        salePrice:
+          v.salePrice && v.salePrice !== productData.salePrice
+            ? v.salePrice
+            : null,
         stock: v.stock,
         lowStockThreshold: v.lowStockThreshold,
         batchCode: v.batchCode || productData.batchCode || null,
