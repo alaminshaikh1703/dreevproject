@@ -62,6 +62,7 @@ interface PosCartLine extends PosVariant {
 }
 
 const CART_STORAGE_KEY = "dreevv_pos_cart_v2";
+const POS_PAGE_SIZE = 48;
 
 function playTone(type: "ok" | "err", muted: boolean) {
   if (muted || typeof window === "undefined") return;
@@ -88,6 +89,7 @@ function playTone(type: "ok" | "err", muted: boolean) {
 export default function AdminPosPage() {
   const { t } = useAdminLang();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const catalogScrollRef = useRef<HTMLDivElement>(null);
   const lastCatalogFetchRef = useRef<number>(0);
   const catalogInFlightRef = useRef<boolean>(false);
   const [thumbFailedId, setThumbFailedId] = useState<string | null>(null);
@@ -103,6 +105,7 @@ export default function AdminPosPage() {
 
   // Search & scanner controls
   const [searchQ, setSearchQ] = useState("");
+  const [catalogPage, setCatalogPage] = useState(1);
   const [muted, setMuted] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<"catalog" | "bill">("catalog");
@@ -419,6 +422,22 @@ export default function AdminPosPage() {
     });
   }, [catalogVariants, activeCategory, searchQ]);
 
+  const totalCatalogPages = Math.max(
+    1,
+    Math.ceil(filteredCatalog.length / POS_PAGE_SIZE)
+  );
+  const safeCatalogPage = Math.min(catalogPage, totalCatalogPages);
+  const pagedCatalog = useMemo(() => {
+    const start = (safeCatalogPage - 1) * POS_PAGE_SIZE;
+    return filteredCatalog.slice(start, start + POS_PAGE_SIZE);
+  }, [filteredCatalog, safeCatalogPage]);
+
+  const goToCatalogPage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalCatalogPages, nextPage));
+    setCatalogPage(clamped);
+    catalogScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   // Totals
   const totalItemCount = cart.reduce((s, i) => s + i.quantity, 0);
   const subtotal = cart.reduce(
@@ -623,7 +642,10 @@ export default function AdminPosPage() {
                 ref={searchInputRef}
                 type="search"
                 value={searchQ}
-                onChange={(e) => setSearchQ(e.target.value)}
+                onChange={(e) => {
+                  setSearchQ(e.target.value);
+                  setCatalogPage(1);
+                }}
                 placeholder={t("posSearchPlaceholder")}
                 className="h-11 w-full rounded-xl border border-[#ECEEF2] bg-[#F6F7F9] pr-16 pl-10 font-sans text-[13px] text-[#111111] placeholder:text-[#6B7280] focus:border-[#111111] focus:bg-white focus:outline-none"
               />
@@ -665,7 +687,10 @@ export default function AdminPosPage() {
           <div className="flex shrink-0 items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
-              onClick={() => setActiveCategory("All")}
+              onClick={() => {
+                setActiveCategory("All");
+                setCatalogPage(1);
+              }}
               className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 font-sans text-xs font-semibold transition-all ${
                 activeCategory === "All"
                   ? "border-[#111111] bg-white text-[#111111] shadow-xs"
@@ -691,7 +716,10 @@ export default function AdminPosPage() {
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setActiveCategory(c.name)}
+                  onClick={() => {
+                    setActiveCategory(c.name);
+                    setCatalogPage(1);
+                  }}
                   className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 font-sans text-xs font-semibold transition-all ${
                     isActive
                       ? "border-[#111111] bg-white text-[#111111] shadow-xs"
@@ -922,7 +950,10 @@ export default function AdminPosPage() {
           )}
 
           {/* SCROLLABLE ZERO-IMAGE FAST TEXT-ONLY POS PRODUCT GRID */}
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div
+            ref={catalogScrollRef}
+            className="min-h-0 flex-1 overflow-y-auto pr-1"
+          >
             {filteredCatalog.length === 0 ? (
               <div className="flex h-52 flex-col items-center justify-center rounded-2xl border border-dashed border-[#ECEEF2] bg-[#F6F7F9]/60 text-center">
                 <p className="font-sans text-[14px] font-medium text-[#111111]">
@@ -933,8 +964,9 @@ export default function AdminPosPage() {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-2.5 pb-2 sm:grid-cols-2 xl:grid-cols-3">
-                {filteredCatalog.slice(0, 60).map((v) => {
+              <>
+                <div className="grid grid-cols-1 gap-2.5 pb-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {pagedCatalog.map((v) => {
                   const isLow = v.stock > 0 && v.stock <= 3;
                   const isOut = v.stock <= 0;
                   return (
@@ -999,7 +1031,40 @@ export default function AdminPosPage() {
                     </div>
                   );
                 })}
-              </div>
+                </div>
+
+                {totalCatalogPages > 1 && (
+                  <div className="mt-2 flex items-center justify-between rounded-xl border border-[#ECEEF2] bg-[#F6F7F9] px-3.5 py-2 font-sans text-xs text-[#6B7280]">
+                    <span className="tabular-nums">
+                      Showing {(safeCatalogPage - 1) * POS_PAGE_SIZE + 1}–
+                      {Math.min(
+                        safeCatalogPage * POS_PAGE_SIZE,
+                        filteredCatalog.length
+                      )}{" "}
+                      of {filteredCatalog.length} · Page {safeCatalogPage} /{" "}
+                      {totalCatalogPages}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={safeCatalogPage <= 1}
+                        onClick={() => goToCatalogPage(safeCatalogPage - 1)}
+                        className="h-8 rounded-lg border border-[#ECEEF2] bg-white px-3 font-sans text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeCatalogPage >= totalCatalogPages}
+                        onClick={() => goToCatalogPage(safeCatalogPage + 1)}
+                        className="h-8 rounded-lg border border-[#ECEEF2] bg-white px-3 font-sans text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

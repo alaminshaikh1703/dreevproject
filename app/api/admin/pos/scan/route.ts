@@ -134,7 +134,7 @@ export async function GET(request: Request) {
         where: { isActive: true, product: { isActive: true } },
         select: posVariantSelect,
         orderBy: [{ stock: "desc" }, { product: { createdAt: "desc" } }],
-        take: 250,
+        take: 1500,
       }),
       prisma.category.findMany({
         where: { isActive: true },
