@@ -57,26 +57,32 @@ export function shouldShowClosingThanks(policyText: string): boolean {
 }
 
 function renderInvoiceBarcodeSvg(invoiceNo: string): string {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("shape-rendering", "crispEdges");
-  JsBarcode(svg, invoiceNo, {
-    format: "CODE128",
-    width: 1.35,
-    height: 36,
-    margin: 0,
-    marginLeft: 6,
-    marginRight: 6,
-    displayValue: false,
-    background: "#FFFFFF",
-    lineColor: "#000000",
-  });
-  svg.removeAttribute("width");
-  svg.removeAttribute("height");
-  svg.setAttribute(
-    "style",
-    "display:block;width:100%;max-width:58mm;height:10mm;margin:0 auto;"
-  );
-  return svg.outerHTML;
+  if (!invoiceNo) return "";
+  try {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("shape-rendering", "crispEdges");
+    JsBarcode(svg, invoiceNo, {
+      format: "CODE128",
+      width: 1.35,
+      height: 36,
+      margin: 0,
+      marginLeft: 6,
+      marginRight: 6,
+      displayValue: false,
+      background: "#FFFFFF",
+      lineColor: "#000000",
+    });
+    svg.removeAttribute("width");
+    svg.removeAttribute("height");
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    svg.setAttribute(
+      "style",
+      "display:block;width:100%;max-width:58mm;height:10mm;margin:0 auto;"
+    );
+    return svg.outerHTML;
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -144,7 +150,6 @@ export function printThermalReceiptInIframe(
     <title>DREEVV Receipt ${escapeHtml(order.invoiceNo)}</title>
     <style>
       @page {
-        size: 80mm auto;
         margin: 0;
       }
       * {
@@ -152,19 +157,22 @@ export function printThermalReceiptInIframe(
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
-      html, body {
+      html {
         margin: 0;
         padding: 0;
+        width: 100%;
+        background: #FFFFFF;
+      }
+      body {
+        width: 72mm;
+        max-width: 100%;
+        margin: 0 auto;
+        padding: 2.5mm 1.5mm 5mm;
         background: #FFFFFF;
         color: #000000;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Arial, sans-serif;
         font-size: 11px;
         line-height: 1.38;
-      }
-      body {
-        width: 72mm;
-        margin: 0 auto;
-        padding: 3mm 0 6mm;
       }
       .mono {
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -224,11 +232,18 @@ export function printThermalReceiptInIframe(
       .row .val {
         font-weight: 600;
         text-align: right;
+        overflow-wrap: break-word;
+        word-break: break-word;
       }
       table.items {
         width: 100%;
+        table-layout: fixed;
         border-collapse: collapse;
         margin-bottom: 2mm;
+      }
+      .header, .dashed-block, .item-row, .totals, .grand-total, .payment, .footer {
+        break-inside: avoid;
+        page-break-inside: avoid;
       }
       table.items thead th {
         font-size: 9.5px;
@@ -268,16 +283,22 @@ export function printThermalReceiptInIframe(
         font-size: 11px;
         font-weight: 600;
         line-height: 1.25;
+        overflow-wrap: break-word;
+        word-break: break-word;
       }
       .item-meta {
         margin-top: 0.5mm;
         font-size: 9.5px;
         line-height: 1.25;
+        overflow-wrap: break-word;
+        word-break: break-word;
       }
       .item-serial {
         margin-top: 0.5mm;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 9px;
+        overflow-wrap: break-word;
+        word-break: break-all;
       }
       .totals {
         border-top: 1px dashed #000000;
@@ -438,10 +459,12 @@ export function printThermalReceiptInIframe(
   const iframe = document.createElement("iframe");
   iframe.setAttribute("aria-hidden", "true");
   iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
+  iframe.style.left = "-10000px";
+  iframe.style.top = "0";
+  iframe.style.width = "80mm";
+  iframe.style.height = "200mm";
+  iframe.style.opacity = "0";
+  iframe.style.pointerEvents = "none";
   iframe.style.border = "0";
   document.body.appendChild(iframe);
 
@@ -466,12 +489,14 @@ export function printThermalReceiptInIframe(
 
   win.onafterprint = cleanup;
   const triggerPrint = () => {
-    try {
-      win.focus();
-      win.print();
-    } finally {
-      window.setTimeout(cleanup, 60000);
-    }
+    win.requestAnimationFrame(() => {
+      try {
+        win.focus();
+        win.print();
+      } finally {
+        window.setTimeout(cleanup, 60000);
+      }
+    });
   };
   const imgs = Array.from(doc.images);
   if (imgs.length === 0 || imgs.every((img) => img.complete)) {

@@ -20,28 +20,34 @@ function renderBarcodeSvgMarkup(
   barcode: string,
   options: { width: number; height: number; marginLeft: number; marginRight: number }
 ): string {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("shape-rendering", "crispEdges");
-  JsBarcode(svg, barcode, {
-    format: "CODE128",
-    width: options.width,
-    height: options.height,
-    margin: 0,
-    marginTop: 0,
-    marginBottom: 0,
-    marginLeft: options.marginLeft,
-    marginRight: options.marginRight,
-    displayValue: false,
-    background: "#FFFFFF",
-    lineColor: "#000000",
-  });
-  svg.removeAttribute("width");
-  svg.removeAttribute("height");
-  svg.setAttribute(
-    "style",
-    "display:block;width:100%;max-width:100%;height:100%;max-height:100%;"
-  );
-  return svg.outerHTML;
+  if (!barcode) return "";
+  try {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("shape-rendering", "crispEdges");
+    JsBarcode(svg, barcode, {
+      format: "CODE128",
+      width: options.width,
+      height: options.height,
+      margin: 0,
+      marginTop: 0,
+      marginBottom: 0,
+      marginLeft: options.marginLeft,
+      marginRight: options.marginRight,
+      displayValue: false,
+      background: "#FFFFFF",
+      lineColor: "#000000",
+    });
+    svg.removeAttribute("width");
+    svg.removeAttribute("height");
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    svg.setAttribute(
+      "style",
+      "display:block;width:100%;max-width:100%;height:100%;max-height:100%;"
+    );
+    return svg.outerHTML;
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -91,12 +97,15 @@ export function printStickersInIframe({
   const pageCss = isSmallThermal
     ? `
       @page { size: 38mm 25mm; margin: 0; }
-      body { margin: 0; padding: 0; background: #FFFFFF; }
-      .sheet { display: block; margin: 0; padding: 0; }
+      html, body { margin: 0; padding: 0; width: 100%; background: #FFFFFF; }
+      .sheet { display: block; width: 100%; margin: 0; padding: 0; }
       .sticker {
-        width: 38mm;
-        height: 25mm;
-        padding: 1mm 1.4mm;
+        width: 37.6mm;
+        max-width: 100%;
+        height: 24.4mm;
+        max-height: 24.4mm;
+        margin: 0 auto;
+        padding: 0.9mm 1.4mm;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -104,6 +113,8 @@ export function printStickersInIframe({
         text-align: center;
         overflow: hidden;
         box-sizing: border-box;
+        break-inside: avoid;
+        page-break-inside: avoid;
         page-break-after: always;
         break-after: page;
         background: #FFFFFF;
@@ -114,27 +125,32 @@ export function printStickersInIframe({
         font-size: 5.8pt;
         font-weight: 700;
         line-height: 1.12;
+        max-height: 2.3em;
         margin-top: 0.4mm;
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
+        overflow-wrap: break-word;
         max-width: 100%;
       }
       .size { font-size: 6pt; font-weight: 800; text-transform: uppercase; line-height: 1; margin-top: 0.35mm; }
       .price { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 6.8pt; font-weight: 900; line-height: 1; margin: 0.3mm 0 0.25mm; }
       .barcode-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
-      .svg-box { width: 100%; height: 6.8mm; display: flex; align-items: center; justify-content: center; }
+      .svg-box { width: 100%; height: 6.6mm; display: flex; align-items: center; justify-content: center; }
       .serial { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 5.8pt; font-weight: 700; letter-spacing: 0.05em; line-height: 1; margin-top: 0.2mm; }
     `
     : `
       @page { size: 50mm 30mm; margin: 0; }
-      body { margin: 0; padding: 0; background: #FFFFFF; }
-      .sheet { display: block; margin: 0; padding: 0; }
+      html, body { margin: 0; padding: 0; width: 100%; background: #FFFFFF; }
+      .sheet { display: block; width: 100%; margin: 0; padding: 0; }
       .sticker {
-        width: 50mm;
-        height: 30mm;
-        padding: 1.2mm 1.8mm;
+        width: 49.6mm;
+        max-width: 100%;
+        height: 29.4mm;
+        max-height: 29.4mm;
+        margin: 0 auto;
+        padding: 1.1mm 1.8mm;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -142,6 +158,8 @@ export function printStickersInIframe({
         text-align: center;
         overflow: hidden;
         box-sizing: border-box;
+        break-inside: avoid;
+        page-break-inside: avoid;
         page-break-after: always;
         break-after: page;
         background: #FFFFFF;
@@ -152,17 +170,19 @@ export function printStickersInIframe({
         font-size: 7pt;
         font-weight: 700;
         line-height: 1.14;
+        max-height: 2.35em;
         margin-top: 0.5mm;
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
+        overflow-wrap: break-word;
         max-width: 100%;
       }
       .size { font-size: 7pt; font-weight: 800; text-transform: uppercase; line-height: 1; margin-top: 0.45mm; }
       .price { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 8.2pt; font-weight: 900; line-height: 1; margin: 0.4mm 0 0.35mm; }
       .barcode-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
-      .svg-box { width: 100%; height: 8.4mm; display: flex; align-items: center; justify-content: center; }
+      .svg-box { width: 100%; height: 8.2mm; display: flex; align-items: center; justify-content: center; }
       .serial { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 6.8pt; font-weight: 700; letter-spacing: 0.05em; line-height: 1; margin-top: 0.25mm; }
     `;
 
@@ -190,10 +210,12 @@ export function printStickersInIframe({
   const iframe = document.createElement("iframe");
   iframe.setAttribute("aria-hidden", "true");
   iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
+  iframe.style.left = "-10000px";
+  iframe.style.top = "0";
+  iframe.style.width = isSmallThermal ? "38mm" : "50mm";
+  iframe.style.height = isSmallThermal ? "25mm" : "30mm";
+  iframe.style.opacity = "0";
+  iframe.style.pointerEvents = "none";
   iframe.style.border = "0";
   document.body.appendChild(iframe);
 
@@ -218,12 +240,14 @@ export function printStickersInIframe({
 
   win.onafterprint = cleanup;
   const triggerPrint = () => {
-    try {
-      win.focus();
-      win.print();
-    } finally {
-      window.setTimeout(cleanup, 60000);
-    }
+    win.requestAnimationFrame(() => {
+      try {
+        win.focus();
+        win.print();
+      } finally {
+        window.setTimeout(cleanup, 60000);
+      }
+    });
   };
   const imgs = Array.from(doc.images);
   if (imgs.length === 0 || imgs.every((img) => img.complete)) {

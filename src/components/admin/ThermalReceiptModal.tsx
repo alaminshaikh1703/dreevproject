@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { CheckCircle2, Printer, X } from "lucide-react";
 import { formatPrice } from "@/src/config/store";
 import { BarcodeSvg } from "@/src/components/admin/BarcodeSvg";
@@ -243,6 +244,18 @@ export function ThermalReceiptModal({
   receiptFooter: string;
   onClose: () => void;
 }) {
+  // Intercept Ctrl+P / Cmd+P while receipt modal is open so keyboard printing prints the 80mm thermal receipt
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        printThermalReceiptInIframe(order, receiptFooter);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [order, receiptFooter]);
+
   return (
     <div
       role="dialog"

@@ -199,32 +199,35 @@ export default function AdminBarcodesPage() {
     }
   };
 
-  const markUnitsAsPrinted = async (unitIds: string[]) => {
-    if (unitIds.length === 0) return;
-    try {
-      const res = await fetch("/api/admin/barcodes/mark-printed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ unitIds }),
-      });
-      if (res.ok) {
-        const nowIso = new Date().toISOString();
-        const idSet = new Set(unitIds);
-        setSelected((prev) =>
-          prev.map((item) =>
-            idSet.has(item.unitId)
-              ? { ...item, printedAt: item.printedAt ?? nowIso }
-              : item
-          )
-        );
-        await loadUnits(false);
+  const markUnitsAsPrinted = useCallback(
+    async (unitIds: string[]) => {
+      if (unitIds.length === 0) return;
+      try {
+        const res = await fetch("/api/admin/barcodes/mark-printed", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ unitIds }),
+        });
+        if (res.ok) {
+          const nowIso = new Date().toISOString();
+          const idSet = new Set(unitIds);
+          setSelected((prev) =>
+            prev.map((item) =>
+              idSet.has(item.unitId)
+                ? { ...item, printedAt: item.printedAt ?? nowIso }
+                : item
+            )
+          );
+          await loadUnits(false);
+        }
+      } catch {
+        // Non-blocking
       }
-    } catch {
-      // Non-blocking
-    }
-  };
+    },
+    [loadUnits]
+  );
 
-  const handlePrint = () => {
+  const handlePrint = useCallback(() => {
     if (selected.length === 0) return;
     const unprintedIds = selected
       .filter((s) => !s.printedAt)
@@ -239,7 +242,21 @@ export default function AdminBarcodesPage() {
     if (unprintedIds.length > 0) {
       void markUnitsAsPrinted(unprintedIds);
     }
-  };
+  }, [selected, printerMode, showPrice, markUnitsAsPrinted]);
+
+  // Intercept Ctrl+P / Cmd+P so keyboard printing outputs clean thermal stickers instead of the admin UI
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
+        if (selected.length > 0) {
+          e.preventDefault();
+          handlePrint();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handlePrint, selected.length]);
 
   const selectedIds = useMemo(
     () => new Set(selected.map((s) => s.unitId)),
