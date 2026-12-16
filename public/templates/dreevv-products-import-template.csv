@@ -1,0 +1,4 @@
+﻿name*,category*,regular_price*,stock*,brand,gender,cost_price,sale_price,color,size,sku,barcode,batch_code,low_stock_threshold,is_active,description,image_urls
+Air Jordan 1 Low Reverse Mocha,Sneakers,6990,3,Nike,UNISEX,4200,,Mocha,EU 40,,,LOT-2026-01,3,TRUE,Premium low-top sneaker with suede overlays.,
+Air Jordan 1 Low Reverse Mocha,Sneakers,6990,4,Nike,UNISEX,4200,,Mocha,EU 41,,,LOT-2026-01,3,TRUE,,
+DREEVV Heavyweight Boxy Tee,T-Shirts,1490,10,DREEVV,MEN,750,1290,Black,L,,,LOT-2026-02,3,TRUE,280 GSM combed cotton oversized fit.,

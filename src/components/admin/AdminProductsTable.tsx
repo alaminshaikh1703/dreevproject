@@ -3,9 +3,18 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Barcode, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import {
+  Barcode,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { formatPrice } from "@/src/config/store";
 import { useAdminLang } from "@/src/components/admin/AdminLangProvider";
+import { ProductCsvImportModal } from "@/src/components/admin/ProductCsvImportModal";
 
 export interface AdminProductListItem {
   id: string;
@@ -52,6 +61,7 @@ export function AdminProductsTable({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const [prevInitialProducts, setPrevInitialProducts] =
     useState(initialProducts);
@@ -215,13 +225,23 @@ export function AdminProductsTable({
             {filtered.length}
           </span>
         </div>
-        <Link
-          href="/admin/products/new"
-          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#E11D2E] px-4 font-sans text-[13px] font-medium text-white transition-colors hover:bg-[#C81626]"
-        >
-          <Plus className="h-4 w-4" strokeWidth={2} />
-          <span>{t("newProduct")}</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#ECEEF2] bg-white px-3.5 font-sans text-[13px] font-medium text-[#111111] transition-colors hover:border-[#111111]"
+          >
+            <Upload className="h-4 w-4" strokeWidth={2} />
+            <span>Import CSV</span>
+          </button>
+          <Link
+            href="/admin/products/new"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#E11D2E] px-4 font-sans text-[13px] font-medium text-white transition-colors hover:bg-[#C81626]"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            <span>{t("newProduct")}</span>
+          </Link>
+        </div>
       </div>
 
       {/* Action Error Banner */}
@@ -532,6 +552,15 @@ export function AdminProductsTable({
           </div>
         )}
       </div>
+
+      {importOpen && (
+        <ProductCsvImportModal
+          onClose={() => setImportOpen(false)}
+          onImported={() => {
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }
