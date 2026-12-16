@@ -40,6 +40,11 @@ const nextConfig: NextConfig = {
   productionBrowserSourceMaps: false,
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Limit build workers so shared hosting (Hostnin/CloudLinux) does not hit EAGAIN process limits
+    workerThreads: false,
+    cpus: Math.max(1, Number(process.env.NEXT_BUILD_CPUS) || 2),
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
