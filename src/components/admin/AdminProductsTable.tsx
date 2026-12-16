@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Barcode, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Barcode, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { formatPrice } from "@/src/config/store";
 import { useAdminLang } from "@/src/components/admin/AdminLangProvider";
 
@@ -40,6 +41,7 @@ export function AdminProductsTable({
   initialProducts: AdminProductListItem[];
 }) {
   const { t } = useAdminLang();
+  const router = useRouter();
   const [products, setProducts] =
     useState<AdminProductListItem[]>(initialProducts);
   const [tab, setTab] = useState<StatusTab>("all");
@@ -49,11 +51,14 @@ export function AdminProductsTable({
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  // Keep client table synced when Server Component re-fetches fresh products
-  useEffect(() => {
+  const [prevInitialProducts, setPrevInitialProducts] =
+    useState(initialProducts);
+  if (prevInitialProducts !== initialProducts) {
+    setPrevInitialProducts(initialProducts);
     setProducts(initialProducts);
-  }, [initialProducts]);
+  }
 
   // 250ms debounced search
   useEffect(() => {
@@ -145,11 +150,56 @@ export function AdminProductsTable({
 
   const deleteProduct = async (id: string, name: string) => {
     if (!window.confirm(`Delete "${name}" permanently?`)) return;
+    setActionError(null);
     const prev = products;
     setProducts((list) => list.filter((p) => p.id !== id));
-    const res = await fetch(`/api/admin/products/${id}`, { method: "DELETE" });
-    if (!res.ok) {
+
+    try {
+      const res = await fetch(`/api/admin/products/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setSelectedIds((ids) => ids.filter((x) => x !== id));
+        router.refresh();
+        return;
+      }
+
       setProducts(prev);
+      const data = await res.json().catch(() => null);
+
+      if (res.status === 409 && data?.code === "HAS_ORDERS") {
+        const shouldHide = window.confirm(
+          `"${name}" cannot be permanently deleted because it is linked to ${data.orderCount ?? "existing"} past order(s).\n\nHide it (set to Hidden/Draft) from your store instead?`
+        );
+        if (shouldHide) {
+          const patchRes = await fetch(`/api/admin/products/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ isActive: false }),
+          });
+          if (patchRes.ok) {
+            setProducts((list) =>
+              list.map((p) => (p.id === id ? { ...p, isActive: false } : p))
+            );
+            router.refresh();
+            return;
+          }
+          setActionError(`Could not hide "${name}" (HTTP ${patchRes.status}).`);
+        } else {
+          setActionError(
+            data?.error ??
+              `"${name}" has past orders and cannot be permanently deleted.`
+          );
+        }
+        return;
+      }
+
+      setActionError(
+        data?.error ?? `Failed to delete "${name}" (HTTP ${res.status}).`
+      );
+    } catch {
+      setProducts(prev);
+      setActionError(`Network error while deleting "${name}".`);
     }
   };
 
@@ -173,6 +223,21 @@ export function AdminProductsTable({
           <span>{t("newProduct")}</span>
         </Link>
       </div>
+
+      {/* Action Error Banner */}
+      {actionError && (
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="shrink-0 rounded-lg p-1 text-red-500 hover:bg-red-100 hover:text-red-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Shopify-Style Bulk Action Bar */}
       {selectedIds.length > 0 && (

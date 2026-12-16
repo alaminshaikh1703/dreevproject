@@ -260,8 +260,38 @@ export async function DELETE(
 
   const { id } = await context.params;
   try {
+    const product = await prisma.product.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        slug: true,
+        variants: { select: { id: true } },
+      },
+    });
+
+    if (!product) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    const variantIds = product.variants.map((v) => v.id);
+    if (variantIds.length > 0) {
+      const orderItemCount = await prisma.orderItem.count({
+        where: { variantId: { in: variantIds } },
+      });
+      if (orderItemCount > 0) {
+        return NextResponse.json(
+          {
+            error: `Cannot permanently delete this product because it is linked to ${orderItemCount} order item${orderItemCount === 1 ? "" : "s"}. Hide (Draft) it instead to keep sales history & reports accurate.`,
+            code: "HAS_ORDERS",
+            orderCount: orderItemCount,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     await prisma.product.delete({ where: { id } });
-    revalidateStorefront();
+    revalidateStorefront([product.slug]);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[api/admin/products DELETE]", err);
