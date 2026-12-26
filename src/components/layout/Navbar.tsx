@@ -1,8 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   AnimatePresence,
   animate,
@@ -17,11 +24,9 @@ import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
-  Heart,
   Menu,
   Search,
   ShoppingBag,
-  User,
   X,
 } from "lucide-react";
 import { useCart } from "@/src/context/CartContext";
@@ -75,14 +80,52 @@ interface TopNavItem {
 const SLOT_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const HOVER_CLOSE_DELAY_MS = 120;
 
-const HEART_PARTICLES = [
-  { angle: 0, distance: 18 },
-  { angle: 60, distance: 19 },
-  { angle: 120, distance: 18 },
-  { angle: 180, distance: 19 },
-  { angle: 240, distance: 18 },
-  { angle: 300, distance: 19 },
+interface LiveSearchHit {
+  id: string;
+  name: string;
+  slug: string;
+  brand: string;
+  categoryName: string;
+  price: number;
+  originalPrice: number | null;
+  image: string | null;
+}
+
+const LOGO_DOMINO_SLICES = [
+  {
+    animClass: "animate-dreevv-domino-0",
+    clipPath: "inset(-40% 83.64% -40% -5%)",
+    transformOrigin: "14.04% 96%",
+  },
+  {
+    animClass: "animate-dreevv-domino-1",
+    clipPath: "inset(-40% 64.85% -40% 16.36%)",
+    transformOrigin: "32.71% 96%",
+  },
+  {
+    animClass: "animate-dreevv-domino-2",
+    clipPath: "inset(-40% 48.49% -40% 35.15%)",
+    transformOrigin: "49.07% 96%",
+  },
+  {
+    animClass: "animate-dreevv-domino-3",
+    clipPath: "inset(-40% 32.83% -40% 51.51%)",
+    transformOrigin: "65.55% 96%",
+  },
+  {
+    animClass: "animate-dreevv-domino-4",
+    clipPath: "inset(-40% 15.78% -40% 67.17%)",
+    transformOrigin: "75.87% 96%",
+  },
+  {
+    animClass: "animate-dreevv-domino-5",
+    clipPath: "inset(-40% -5% -40% 84.22%)",
+    transformOrigin: "92.69% 96%",
+  },
 ] as const;
+
+const LOGO_DOMINO_SLICES_END = true;
+void LOGO_DOMINO_SLICES_END;
 
 function isProductInStock(product: Product): boolean {
   const candidate = product as ProductWithOptionalStock;
@@ -656,7 +699,9 @@ export interface NavbarProps {
 
 export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
   const pathname = usePathname();
+  const router = useRouter();
   const isHomePage = pathname === "/";
+  const isCheckoutPage = pathname?.startsWith("/checkout") ?? false;
   const prefersReducedMotion = useReducedMotion();
 
   const [isScrolled, setIsScrolled] = useState(false);
@@ -666,8 +711,10 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
     null
   );
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isAccountOpen, setIsAccountOpen] = useState(false);
-  const [isWishlistOpen, setIsWishlistOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<LiveSearchHit[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
 
   // Desktop Mega-Menu Hover State
   const [activeMenuId, setActiveMenuId] = useState<NavMenuKey | null>(null);
@@ -676,14 +723,11 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
 
   // Expressive icon click animation counters
   const [searchPulseKey, setSearchPulseKey] = useState(0);
-  const [userPulseKey, setUserPulseKey] = useState(0);
-  const [heartBurstKey, setHeartBurstKey] = useState(0);
-  const [isHeartFlashing, setIsHeartFlashing] = useState(false);
   const [cartWiggleKey, setCartWiggleKey] = useState(0);
 
-  const { cartCount, wishlistIds, openCart } = useCart();
+  const { cartCount, openCart } = useCart();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const heartTimerRef = useRef<number | null>(null);
+  const desktopSearchRef = useRef<HTMLDivElement>(null);
 
   const mobileDrawerX = useMotionValue(0);
   const mobileBackdropOpacity = useTransform(mobileDrawerX, [0, 320], [1, 0]);
@@ -713,8 +757,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
     (menuId: NavMenuKey) => {
       cancelMegaMenuClose();
       setIsSearchOpen(false);
-      setIsAccountOpen(false);
-      setIsWishlistOpen(false);
+      setSearchFocused(false);
       setActiveMenuId((prev) => {
         if (prev !== menuId) {
           setHoveredSubId(null);
@@ -755,14 +798,64 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
 
   useEffect(() => {
     return () => {
-      if (heartTimerRef.current) {
-        window.clearTimeout(heartTimerRef.current);
-      }
       if (closeMenuTimerRef.current) {
         window.clearTimeout(closeMenuTimerRef.current);
       }
     };
   }, []);
+
+  // Debounced live product search against PostgreSQL (/api/products/search)
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      const id = window.setTimeout(() => {
+        setSearchResults([]);
+        setSearchLoading(false);
+      }, 0);
+      return () => window.clearTimeout(id);
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res = await fetch(
+          `/api/products/search?q=${encodeURIComponent(q)}`,
+          { signal: controller.signal }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setSearchResults(Array.isArray(data.products) ? data.products : []);
+        }
+      } catch {
+        // Ignore aborted requests
+      } finally {
+        if (!controller.signal.aborted) {
+          setSearchLoading(false);
+        }
+      }
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery]);
+
+  // Close desktop search dropdown when clicking outside
+  useEffect(() => {
+    if (!searchFocused) return;
+    const handleOutside = (e: globalThis.MouseEvent) => {
+      if (
+        desktopSearchRef.current &&
+        !desktopSearchRef.current.contains(e.target as Node)
+      ) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [searchFocused]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -788,8 +881,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
         closeMegaMenuImmediate();
         setIsMobileMenuOpen(false);
         setIsSearchOpen(false);
-        setIsAccountOpen(false);
-        setIsWishlistOpen(false);
+        setSearchFocused(false);
       }
     };
 
@@ -809,41 +901,24 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
   const handleSearchClick = () => {
     closeMegaMenuImmediate();
     setSearchPulseKey((prev) => prev + 1);
-    setIsAccountOpen(false);
-    setIsWishlistOpen(false);
     setIsSearchOpen((prev) => !prev);
   };
 
-  const handleUserClick = () => {
-    closeMegaMenuImmediate();
-    setUserPulseKey((prev) => prev + 1);
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
     setIsSearchOpen(false);
-    setIsWishlistOpen(false);
-    setIsAccountOpen((prev) => !prev);
-  };
-
-  const handleWishlistClick = () => {
+    setSearchFocused(false);
     closeMegaMenuImmediate();
-    setHeartBurstKey((prev) => prev + 1);
-    setIsHeartFlashing(true);
-    if (heartTimerRef.current) {
-      window.clearTimeout(heartTimerRef.current);
-    }
-    heartTimerRef.current = window.setTimeout(() => {
-      setIsHeartFlashing(false);
-    }, 520);
-
-    setIsSearchOpen(false);
-    setIsAccountOpen(false);
-    setIsWishlistOpen((prev) => !prev);
+    router.push(`/shop?q=${encodeURIComponent(q)}`);
   };
 
   const handleCartClick = () => {
     closeMegaMenuImmediate();
     setCartWiggleKey((prev) => prev + 1);
     setIsSearchOpen(false);
-    setIsAccountOpen(false);
-    setIsWishlistOpen(false);
+    setSearchFocused(false);
     openCart();
   };
 
@@ -921,8 +996,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
     isPastHero ||
     Boolean(activeMenu) ||
     isSearchOpen ||
-    isAccountOpen ||
-    isWishlistOpen;
+    searchFocused;
 
   const trackItems = [...annItems, ...annItems, ...annItems];
 
@@ -1034,27 +1108,54 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
           )}
 
           <div className="relative flex h-full w-full items-center justify-between px-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] sm:px-6 md:px-12">
-            {/* Left: Official DREEVV Wordmark Logo */}
+            {/* Left: Official DREEVV Wordmark Logo with 6-Letter Domino Cascade (full reload to /) */}
             <Link
               href="/"
-              onClick={closeMegaMenuImmediate}
+              onClick={(e) => {
+                e.preventDefault();
+                closeMegaMenuImmediate();
+                if (pathname === "/") {
+                  window.location.reload();
+                } else {
+                  window.location.assign(`${window.location.origin}/`);
+                }
+              }}
               aria-label="Dreevv Home"
               className="group inline-flex items-center transition-transform duration-200 active:scale-[0.97]"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/images/dreevv-logo.png"
-                alt="DREEVV"
-                className="h-[14px] w-auto object-contain sm:h-[16px]"
-              />
+              <span
+                className="relative inline-block h-[14px] overflow-visible select-none sm:h-[16px]"
+                style={{ aspectRatio: "862 / 95" }}
+              >
+                {LOGO_DOMINO_SLICES.map((slice) => (
+                  <span
+                    key={slice.animClass}
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 block ${slice.animClass}`}
+                    style={{
+                      clipPath: slice.clipPath,
+                      transformOrigin: slice.transformOrigin,
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/images/dreevv-logo.png"
+                      alt=""
+                      className="block h-full w-full object-contain"
+                    />
+                  </span>
+                ))}
+              </span>
             </Link>
 
-            {/* Dead Center (Desktop): Simplified 4-Item Condensed Display Navigation */}
-            <nav
-              aria-label="Primary categories"
-              onMouseEnter={cancelMegaMenuClose}
-              className="hidden h-full items-center gap-8 lg:absolute lg:left-1/2 lg:flex lg:-translate-x-1/2 xl:gap-11"
-            >
+            {!isCheckoutPage && (
+              <>
+                {/* Dead Center (Desktop): Simplified 4-Item Condensed Display Navigation */}
+                <nav
+                  aria-label="Primary categories"
+                  onMouseEnter={cancelMegaMenuClose}
+                  className="hidden h-full items-center gap-8 lg:absolute lg:left-1/2 lg:flex lg:-translate-x-1/2 xl:gap-11"
+                >
               {TOP_NAV_ITEMS.map((item) => (
                 <TopNavTrigger
                   key={item.id}
@@ -1068,9 +1169,143 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
               ))}
             </nav>
 
-            {/* Far Right: Expressive Animated Utility Icons + Mobile Drawer Trigger */}
-            <div className="flex items-center gap-1 sm:gap-2">
-              {/* 1. Search Icon */}
+            {/* Far Right: Frosted-Glass Live Search + Cart + Mobile Drawer Trigger */}
+            <div className="flex items-center gap-1.5 sm:gap-2.5">
+              {/* Desktop Inline Frosted-Glass Search Field */}
+              <div ref={desktopSearchRef} className="relative hidden md:block">
+                <form
+                  onSubmit={handleSearchSubmit}
+                  className="flex h-8.5 w-44 items-center gap-2 rounded-full border border-white/25 bg-white/12 px-3 backdrop-blur-xl transition-all duration-200 focus-within:w-60 focus-within:border-[#E11D2E] focus-within:bg-black/50 xl:w-56 xl:focus-within:w-72"
+                >
+                  <Search
+                    className="h-3.5 w-3.5 shrink-0 text-white/85"
+                    strokeWidth={2}
+                  />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onFocus={() => {
+                      closeMegaMenuImmediate();
+                      setSearchFocused(true);
+                    }}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setSearchFocused(true);
+                    }}
+                    placeholder="Search products..."
+                    aria-label="Search products"
+                    className="w-full min-w-0 bg-transparent font-sans text-xs font-medium text-white placeholder:text-white/75 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setSearchResults([]);
+                      }}
+                      aria-label="Clear search"
+                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white/20 text-white hover:bg-[#E11D2E]"
+                    >
+                      <X className="h-2.5 w-2.5" strokeWidth={2.4} />
+                    </button>
+                  )}
+                </form>
+
+                {/* Desktop Live Search Results Dropdown */}
+                <AnimatePresence>
+                  {searchFocused && searchQuery.trim().length > 0 && (
+                    <motion.div
+                      initial={
+                        prefersReducedMotion
+                          ? { opacity: 0 }
+                          : { opacity: 0, y: 6, scale: 0.98 }
+                      }
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={
+                        prefersReducedMotion
+                          ? { opacity: 0 }
+                          : { opacity: 0, y: 4, scale: 0.98 }
+                      }
+                      transition={{ duration: 0.16, ease: SLOT_EASE }}
+                      className="absolute top-full right-0 z-50 mt-2.5 w-80 overflow-hidden rounded-2xl border border-white/25 bg-white/95 text-[#0A0A0A] shadow-[0_24px_64px_rgba(0,0,0,0.28)] backdrop-blur-2xl"
+                    >
+                      {searchLoading ? (
+                        <p className="px-4 py-5 text-center font-sans text-xs text-neutral-500">
+                          Searching catalog...
+                        </p>
+                      ) : searchResults.length === 0 ? (
+                        <p className="px-4 py-5 text-center font-sans text-xs text-neutral-500">
+                          No products found for &ldquo;{searchQuery.trim()}&rdquo;
+                        </p>
+                      ) : (
+                        <>
+                          <ul className="max-h-80 divide-y divide-neutral-100 overflow-y-auto">
+                            {searchResults.map((hit) => (
+                              <li key={hit.id}>
+                                <Link
+                                  href={`/product/${hit.slug}`}
+                                  onClick={() => {
+                                    setSearchFocused(false);
+                                    setSearchQuery("");
+                                  }}
+                                  className="flex items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-[#FFF5F6]"
+                                >
+                                  <div className="h-11 w-10 shrink-0 overflow-hidden rounded-lg bg-[#F4F4F5]">
+                                    {hit.image ? (
+                                      /* eslint-disable-next-line @next/next/no-img-element */
+                                      <img
+                                        src={hit.image}
+                                        alt={hit.name}
+                                        className="h-full w-full object-cover"
+                                      />
+                                    ) : (
+                                      <div className="flex h-full w-full items-center justify-center font-mono text-[9px] text-neutral-400">
+                                        IMG
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate font-sans text-xs font-semibold text-[#111111]">
+                                      {hit.name}
+                                    </p>
+                                    <p className="font-mono text-[10px] text-neutral-500 uppercase">
+                                      {hit.categoryName}
+                                    </p>
+                                  </div>
+                                  <div className="shrink-0 text-right font-mono tabular-nums">
+                                    <p className="text-xs font-bold text-[#111111]">
+                                      {formatPrice(hit.price)}
+                                    </p>
+                                    {hit.originalPrice && (
+                                      <p className="text-[10px] text-neutral-400 line-through">
+                                        {formatPrice(hit.originalPrice)}
+                                      </p>
+                                    )}
+                                  </div>
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                          <Link
+                            href={`/shop?q=${encodeURIComponent(searchQuery.trim())}`}
+                            onClick={() => {
+                              setSearchFocused(false);
+                            }}
+                            className="flex items-center justify-between border-t border-neutral-100 bg-[#F6F7F9] px-4 py-2.5 font-sans text-xs font-semibold text-[#E11D2E] transition-colors hover:bg-[#E11D2E] hover:text-white"
+                          >
+                            <span className="truncate">
+                              View all results for &ldquo;{searchQuery.trim()}&rdquo;
+                            </span>
+                            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                          </Link>
+                        </>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Mobile Search Icon Button (< md) */}
               <motion.button
                 type="button"
                 whileHover={prefersReducedMotion ? undefined : { scale: 1.08 }}
@@ -1079,7 +1314,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                 onClick={handleSearchClick}
                 aria-label="Toggle product search"
                 aria-expanded={isSearchOpen}
-                className={`relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 ${iconButtonClass}`}
+                className={`relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 md:hidden ${iconButtonClass}`}
               >
                 <motion.span
                   key={searchPulseKey}
@@ -1096,104 +1331,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                 </motion.span>
               </motion.button>
 
-              {/* 2. User Icon */}
-              <motion.button
-                type="button"
-                whileHover={prefersReducedMotion ? undefined : { scale: 1.08 }}
-                whileTap={prefersReducedMotion ? undefined : { scale: 0.88 }}
-                transition={{ type: "spring", stiffness: 480, damping: 22 }}
-                onClick={handleUserClick}
-                aria-label="Account"
-                aria-expanded={isAccountOpen}
-                className={`relative hidden h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 sm:flex ${iconButtonClass}`}
-              >
-                {userPulseKey > 0 && !prefersReducedMotion && (
-                  <motion.span
-                    key={`user-ripple-${userPulseKey}`}
-                    aria-hidden="true"
-                    initial={{ scale: 0.55, opacity: 0.65 }}
-                    animate={{ scale: 1.85, opacity: 0 }}
-                    transition={{ duration: 0.45, ease: SLOT_EASE }}
-                    className="pointer-events-none absolute inset-1 rounded-full bg-[#E11D2E]/25"
-                  />
-                )}
-                <motion.span
-                  key={userPulseKey}
-                  initial={false}
-                  animate={
-                    userPulseKey > 0 && !prefersReducedMotion
-                      ? { scale: [0.85, 1.12, 1] }
-                      : { scale: 1 }
-                  }
-                  transition={{ duration: 0.34, ease: SLOT_EASE }}
-                  className="relative z-10 flex items-center justify-center"
-                >
-                  <User className="h-5 w-5" strokeWidth={1.8} />
-                </motion.span>
-              </motion.button>
-
-              {/* 3. Love / Wishlist Icon */}
-              <motion.button
-                type="button"
-                whileHover={prefersReducedMotion ? undefined : { scale: 1.08 }}
-                whileTap={prefersReducedMotion ? undefined : { scale: 0.88 }}
-                transition={{ type: "spring", stiffness: 480, damping: 22 }}
-                onClick={handleWishlistClick}
-                aria-label={`Wishlist (${wishlistIds.length} saved)`}
-                aria-expanded={isWishlistOpen}
-                className={`relative hidden h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 sm:flex ${iconButtonClass}`}
-              >
-                {heartBurstKey > 0 && !prefersReducedMotion && (
-                  <span
-                    key={`heart-burst-${heartBurstKey}`}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
-                  >
-                    {HEART_PARTICLES.map((p, idx) => {
-                      const rad = (p.angle * Math.PI) / 180;
-                      const tx = Math.cos(rad) * p.distance;
-                      const ty = Math.sin(rad) * p.distance;
-                      return (
-                        <motion.span
-                          key={idx}
-                          initial={{ x: 0, y: 0, scale: 0.9, opacity: 1 }}
-                          animate={{ x: tx, y: ty, scale: 0, opacity: 0 }}
-                          transition={{ duration: 0.48, ease: SLOT_EASE }}
-                          className="absolute h-1.5 w-1.5 rounded-full bg-[#E11D2E]"
-                        />
-                      );
-                    })}
-                  </span>
-                )}
-
-                <motion.span
-                  key={heartBurstKey}
-                  initial={false}
-                  animate={
-                    heartBurstKey > 0 && !prefersReducedMotion
-                      ? { scale: [1, 1.35, 0.92, 1] }
-                      : { scale: 1 }
-                  }
-                  transition={{ duration: 0.4, ease: SLOT_EASE }}
-                  className="relative z-10 flex items-center justify-center"
-                >
-                  <Heart
-                    className={`h-5 w-5 transition-colors duration-200 ${
-                      isHeartFlashing || isWishlistOpen ? "text-[#E11D2E]" : ""
-                    }`}
-                    strokeWidth={1.8}
-                    fill={
-                      isHeartFlashing || isWishlistOpen ? "#E11D2E" : "none"
-                    }
-                  />
-                </motion.span>
-
-                {wishlistIds.length > 0 && (
-                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#E11D2E]" />
-                )}
-              </motion.button>
-
-              {/* 4. Cart Icon */}
+              {/* Cart Icon */}
               <motion.button
                 type="button"
                 whileHover={prefersReducedMotion ? undefined : { scale: 1.08 }}
@@ -1243,8 +1381,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                 onClick={() => {
                   closeMegaMenuImmediate();
                   setIsSearchOpen(false);
-                  setIsAccountOpen(false);
-                  setIsWishlistOpen(false);
+                  setSearchFocused(false);
                   mobileDrawerX.set(0);
                   setIsMobileMenuOpen(true);
                 }}
@@ -1255,6 +1392,8 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                 <Menu className="h-5 w-5" strokeWidth={1.85} />
               </motion.button>
             </div>
+              </>
+            )}
           </div>
 
           {/* FULL-WIDTH ANIMATED DESKTOP MEGA-MENU (PURE WHITE & CRIMSON RED STUDIO THEME) */}
@@ -1580,7 +1719,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
             )}
           </AnimatePresence>
 
-          {/* Clean White & Crimson Search Panel */}
+          {/* Mobile Frosted-Glass Live Search Panel (< md) */}
           <AnimatePresence>
             {isSearchOpen && (
               <motion.div
@@ -1596,156 +1735,119 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                 transition={
                   prefersReducedMotion
                     ? { duration: 0.16 }
-                    : { type: "spring", bounce: 0, duration: 0.34 }
+                    : { type: "spring", bounce: 0, duration: 0.32 }
                 }
-                className="absolute inset-x-0 top-full border-b-2 border-[#E11D2E] bg-[#FFFFFF] text-[#0A0A0A] shadow-xl"
+                className="absolute inset-x-0 top-full border-b border-white/20 bg-black/75 text-white shadow-2xl backdrop-blur-2xl md:hidden"
               >
-                <div className="flex w-full items-center gap-3 px-4 py-4 sm:px-6 md:px-12">
-                  <Search
-                    className="h-4 w-4 shrink-0 text-[#E11D2E]"
-                    strokeWidth={2}
-                  />
-                  <input
-                    ref={searchInputRef}
-                    type="search"
-                    enterKeyHint="search"
-                    placeholder="Search sneakers, jerseys, heavyweight hoodies, caps..."
-                    aria-label="Search products"
-                    className="w-full bg-transparent font-sans text-base text-[#0A0A0A] placeholder:text-neutral-400 focus:outline-none md:text-sm"
-                  />
+                <form
+                  onSubmit={handleSearchSubmit}
+                  className="flex w-full items-center gap-2.5 px-4 py-3"
+                >
+                  <div className="flex h-10 flex-1 items-center gap-2.5 rounded-full border border-white/25 bg-white/12 px-3.5 backdrop-blur-xl focus-within:border-[#E11D2E] focus-within:bg-black/45">
+                    <Search
+                      className="h-4 w-4 shrink-0 text-[#E11D2E]"
+                      strokeWidth={2}
+                    />
+                    <input
+                      ref={searchInputRef}
+                      type="search"
+                      enterKeyHint="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search sneakers, hoodies, caps..."
+                      aria-label="Search products"
+                      className="w-full min-w-0 bg-transparent font-sans text-sm text-white placeholder:text-white/70 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery("");
+                          setSearchResults([]);
+                        }}
+                        aria-label="Clear search"
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-white"
+                      >
+                        <X className="h-3 w-3" strokeWidth={2.2} />
+                      </button>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setIsSearchOpen(false)}
                     aria-label="Close search"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-[#FFF0F2] hover:text-[#E11D2E] active:scale-90"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white active:scale-90"
                   >
                     <X className="h-4 w-4" strokeWidth={2} />
                   </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                </form>
 
-          {/* Clean White & Crimson Account Popover */}
-          <AnimatePresence>
-            {isAccountOpen && (
-              <motion.div
-                initial={
-                  prefersReducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, y: -8, scale: 0.97 }
-                }
-                animate={
-                  prefersReducedMotion
-                    ? { opacity: 1 }
-                    : { opacity: 1, y: 0, scale: 1 }
-                }
-                exit={
-                  prefersReducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, y: -6, scale: 0.97 }
-                }
-                transition={
-                  prefersReducedMotion
-                    ? { duration: 0.16 }
-                    : { type: "spring", bounce: 0, duration: 0.3 }
-                }
-                className="absolute top-full right-4 mt-2 w-72 overflow-hidden rounded-xl border border-[#E11D2E]/20 bg-[#FFFFFF] p-5 text-[#0A0A0A] shadow-2xl sm:right-6 md:right-12"
-              >
-                <div className="flex items-center justify-between border-b border-neutral-200 pb-3">
-                  <span className="font-mono text-[11px] font-bold tracking-[0.14em] text-[#E11D2E] uppercase">
-                    DREEVV Member
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsAccountOpen(false)}
-                    aria-label="Close account panel"
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-neutral-500 hover:bg-[#FFF0F2] hover:text-[#E11D2E]"
-                  >
-                    <X className="h-3.5 w-3.5" strokeWidth={2} />
-                  </button>
-                </div>
-                <p className="mt-3 font-sans text-sm text-neutral-600">
-                  Track your orders, manage saved drops, and access early
-                  releases.
-                </p>
-                <div className="mt-4 flex flex-col gap-2">
-                  <Link
-                    href="/shop"
-                    onClick={() => setIsAccountOpen(false)}
-                    className="flex items-center justify-between rounded-md bg-[#E11D2E] px-4 py-2.5 font-sans text-xs font-bold tracking-wider text-white uppercase transition-colors hover:bg-[#0A0A0A] active:scale-[0.98]"
-                  >
-                    <span>Explore Latest Drops</span>
-                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsAccountOpen(false);
-                      openCart();
-                    }}
-                    className="flex items-center justify-between rounded-md border border-neutral-200 bg-[#FFF5F6] px-4 py-2.5 font-sans text-xs font-bold tracking-wider text-[#0A0A0A] uppercase transition-colors hover:border-[#E11D2E] hover:text-[#E11D2E] active:scale-[0.98]"
-                  >
-                    <span>Open Shopping Bag ({cartCount})</span>
-                    <ShoppingBag className="h-3.5 w-3.5" strokeWidth={1.8} />
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Clean White & Crimson Wishlist Popover */}
-          <AnimatePresence>
-            {isWishlistOpen && (
-              <motion.div
-                initial={
-                  prefersReducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, y: -8, scale: 0.97 }
-                }
-                animate={
-                  prefersReducedMotion
-                    ? { opacity: 1 }
-                    : { opacity: 1, y: 0, scale: 1 }
-                }
-                exit={
-                  prefersReducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, y: -6, scale: 0.97 }
-                }
-                transition={
-                  prefersReducedMotion
-                    ? { duration: 0.16 }
-                    : { type: "spring", bounce: 0, duration: 0.3 }
-                }
-                className="absolute top-full right-4 mt-2 w-72 overflow-hidden rounded-xl border border-[#E11D2E]/20 bg-[#FFFFFF] p-5 text-[#0A0A0A] shadow-2xl sm:right-6 md:right-12"
-              >
-                <div className="flex items-center justify-between border-b border-neutral-200 pb-3">
-                  <span className="font-mono text-[11px] font-bold tracking-[0.14em] text-[#E11D2E] uppercase">
-                    Saved Rotation ({wishlistIds.length})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsWishlistOpen(false)}
-                    aria-label="Close wishlist panel"
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-neutral-500 hover:bg-[#FFF0F2] hover:text-[#E11D2E]"
-                  >
-                    <X className="h-3.5 w-3.5" strokeWidth={2} />
-                  </button>
-                </div>
-                <p className="mt-3 font-sans text-sm text-neutral-600">
-                  {wishlistIds.length > 0
-                    ? `You have ${wishlistIds.length} saved ${wishlistIds.length === 1 ? "piece" : "pieces"} in your wishlist.`
-                    : "Tap the heart on any sneaker, jersey, or fit to save it for later."}
-                </p>
-                <Link
-                  href="/shop"
-                  onClick={() => setIsWishlistOpen(false)}
-                  className="mt-4 flex items-center justify-between rounded-md bg-[#E11D2E] px-4 py-2.5 font-sans text-xs font-bold tracking-wider text-white uppercase transition-colors hover:bg-[#0A0A0A] active:scale-[0.98]"
-                >
-                  <span>Browse Collection</span>
-                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
-                </Link>
+                {searchQuery.trim().length > 0 && (
+                  <div className="border-t border-white/15 bg-white/95 text-[#0A0A0A] backdrop-blur-2xl">
+                    {searchLoading ? (
+                      <p className="px-4 py-4 text-center font-sans text-xs text-neutral-500">
+                        Searching catalog...
+                      </p>
+                    ) : searchResults.length === 0 ? (
+                      <p className="px-4 py-4 text-center font-sans text-xs text-neutral-500">
+                        No products found for &ldquo;{searchQuery.trim()}&rdquo;
+                      </p>
+                    ) : (
+                      <>
+                        <ul className="max-h-72 divide-y divide-neutral-100 overflow-y-auto">
+                          {searchResults.map((hit) => (
+                            <li key={hit.id}>
+                              <Link
+                                href={`/product/${hit.slug}`}
+                                onClick={() => {
+                                  setIsSearchOpen(false);
+                                  setSearchQuery("");
+                                }}
+                                className="flex items-center gap-3 px-4 py-2.5 active:bg-[#FFF5F6]"
+                              >
+                                <div className="h-11 w-10 shrink-0 overflow-hidden rounded-lg bg-[#F4F4F5]">
+                                  {hit.image ? (
+                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                    <img
+                                      src={hit.image}
+                                      alt={hit.name}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="flex h-full w-full items-center justify-center font-mono text-[9px] text-neutral-400">
+                                      IMG
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate font-sans text-xs font-semibold text-[#111111]">
+                                    {hit.name}
+                                  </p>
+                                  <p className="font-mono text-[10px] text-neutral-500 uppercase">
+                                    {hit.categoryName}
+                                  </p>
+                                </div>
+                                <span className="shrink-0 font-mono text-xs font-bold text-[#111111] tabular-nums">
+                                  {formatPrice(hit.price)}
+                                </span>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                        <Link
+                          href={`/shop?q=${encodeURIComponent(searchQuery.trim())}`}
+                          onClick={() => setIsSearchOpen(false)}
+                          className="flex items-center justify-between border-t border-neutral-100 bg-[#F6F7F9] px-4 py-3 font-sans text-xs font-semibold text-[#E11D2E]"
+                        >
+                          <span className="truncate">
+                            View all results for &ldquo;{searchQuery.trim()}&rdquo;
+                          </span>
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -1901,17 +2003,6 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                             {cartCount}
                           </span>
                         </button>
-                        <Link
-                          href="/shop"
-                          onClick={() => {
-                            setIsMobileMenuOpen(false);
-                            setMobileDrillLevel(null);
-                          }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2.5 font-sans text-[14px] font-medium text-neutral-600 hover:bg-neutral-100 hover:text-[#111111]"
-                        >
-                          <User className="h-4 w-4" strokeWidth={1.8} />
-                          <span>Track Order &amp; Account</span>
-                        </Link>
                       </div>
                     </motion.div>
                   ) : (

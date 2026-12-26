@@ -47,6 +47,7 @@ export default function AdminOrdersPage() {
   const [printOrder, setPrintOrder] = useState<OrderRow | null>(null);
   const [exchangeOrder, setExchangeOrder] = useState<OrderRow | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -171,6 +172,52 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const handleStatusChange = async (order: OrderRow, nextStatus: string) => {
+    if (order.status === nextStatus) return;
+    const prevStatus = order.status;
+    setUpdatingStatusId(order.id);
+    setFeedback(null);
+    setOrders((prev) =>
+      prev.map((o) => (o.id === order.id ? { ...o, status: nextStatus } : o))
+    );
+
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === order.id ? { ...o, status: prevStatus } : o
+          )
+        );
+        setFeedback({
+          type: "error",
+          text: data?.error || `Failed to update status for ${order.invoiceNo}.`,
+        });
+        return;
+      }
+
+      setFeedback({
+        type: "success",
+        text: `Order ${order.invoiceNo} status updated to ${nextStatus}.`,
+      });
+    } catch {
+      setOrders((prev) =>
+        prev.map((o) => (o.id === order.id ? { ...o, status: prevStatus } : o))
+      );
+      setFeedback({
+        type: "error",
+        text: `Network error while updating ${order.invoiceNo}.`,
+      });
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  };
+
   const handleDeleteOrder = async (order: OrderRow) => {
     const unreturnedQty = order.items.reduce(
       (sum, item) => sum + Math.max(0, item.quantity - item.returnedQty),
@@ -273,9 +320,11 @@ export default function AdminOrdersPage() {
           className="h-10 rounded-full border border-[#ECEEF2] bg-[#F6F7F9] px-4 font-sans text-xs font-medium"
         >
           <option value="">All Statuses</option>
-          <option value="DELIVERED">Delivered</option>
-          <option value="CONFIRMED">Confirmed</option>
           <option value="PENDING">Pending</option>
+          <option value="CONFIRMED">Confirmed</option>
+          <option value="PACKED">Packed</option>
+          <option value="SHIPPED">Shipped</option>
+          <option value="DELIVERED">Delivered</option>
           <option value="RETURNED">Returned</option>
           <option value="CANCELLED">Cancelled</option>
         </select>
@@ -336,9 +385,34 @@ export default function AdminOrdersPage() {
                     {formatPrice(o.total)}
                   </td>
                   <td className="px-4 py-3">
-                    <span className="rounded-full bg-[#F6F7F9] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#111111] uppercase">
-                      {o.status}
-                    </span>
+                    <select
+                      aria-label={`Status for order ${o.invoiceNo}`}
+                      disabled={updatingStatusId === o.id}
+                      value={o.status}
+                      onChange={(e) => void handleStatusChange(o, e.target.value)}
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold uppercase transition-colors focus:outline-none disabled:opacity-50 ${
+                        o.status === "DELIVERED"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : o.status === "PENDING"
+                            ? "border-amber-200 bg-amber-50 text-amber-800"
+                            : o.status === "CONFIRMED" ||
+                                o.status === "PACKED" ||
+                                o.status === "SHIPPED"
+                              ? "border-blue-200 bg-blue-50 text-blue-700"
+                              : o.status === "CANCELLED" ||
+                                  o.status === "RETURNED"
+                                ? "border-red-200 bg-red-50 text-red-700"
+                                : "border-[#ECEEF2] bg-[#F6F7F9] text-[#111111]"
+                      }`}
+                    >
+                      <option value="PENDING">PENDING</option>
+                      <option value="CONFIRMED">CONFIRMED</option>
+                      <option value="PACKED">PACKED</option>
+                      <option value="SHIPPED">SHIPPED</option>
+                      <option value="DELIVERED">DELIVERED</option>
+                      <option value="RETURNED">RETURNED</option>
+                      <option value="CANCELLED">CANCELLED</option>
+                    </select>
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-1.5">

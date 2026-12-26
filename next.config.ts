@@ -11,13 +11,13 @@ const isDev = process.env.NODE_ENV !== "production";
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://vercel.live https://va.vercel-scripts.com`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://vercel.live https://va.vercel-scripts.com https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://analytics.tiktok.com https://www.clarity.ms https://*.clarity.ms`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' https: data: blob:",
   "font-src 'self' https://fonts.gstatic.com data:",
   "media-src 'self' https: data: blob:",
-  "connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://vercel.live https://vitals.vercel-insights.com https://va.vercel-scripts.com",
-  "frame-src 'self' blob: https://vercel.live",
+  "connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://vercel.live https://vitals.vercel-insights.com https://va.vercel-scripts.com https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://connect.facebook.net https://analytics.tiktok.com https://*.clarity.ms",
+  "frame-src 'self' blob: https://vercel.live https://www.googletagmanager.com https://www.facebook.com",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

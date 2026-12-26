@@ -125,7 +125,7 @@ export function ProductCard({ product }: ProductCardProps) {
                 ? { scale: [0.7, 1.35, 0.92, 1] }
                 : { scale: 1 }
             }
-            transition={{ type: "spring", stiffness: 520, damping: 16 }}
+            transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
             className="flex items-center justify-center"
           >
             <Heart

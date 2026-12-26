@@ -398,6 +398,7 @@ export function SplitVideoShowcase({
   if (prefersReducedMotion) {
     return (
       <section
+        id="why-dreevv"
         ref={containerRef}
         aria-label="Why DREEVV showcase"
         className="relative z-10 w-full bg-[#FFFFFF] pt-0 text-[#111111]"
@@ -443,9 +444,10 @@ export function SplitVideoShowcase({
 
   return (
     <section
+      id="why-dreevv"
       ref={containerRef}
       aria-label="Why DREEVV editorial scroll showcase"
-      className="relative z-10 -mt-14 h-[305dvh] w-full bg-[#FFFFFF] pt-0 sm:-mt-20 md:-mt-28"
+      className="relative z-10 h-[305dvh] w-full bg-[#FFFFFF] pt-0"
     >
       <div className="sticky top-0 flex h-[100dvh] w-full items-center justify-center overflow-hidden bg-[#FFFFFF]">
         {/* STAGE 1 (z-0): Scroll-Synced Word-by-Word 3-Stage Color Wave (Blush -> Crimson Red -> Ink Black) */}

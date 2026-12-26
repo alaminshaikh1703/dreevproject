@@ -32,7 +32,6 @@ import {
   ThermalReceiptModal,
   type ReceiptOrderData,
 } from "@/src/components/admin/ThermalReceiptModal";
-import { useAdminLang } from "@/src/components/admin/AdminLangProvider";
 
 interface ScannedUnitRef {
   id: string;
@@ -87,7 +86,6 @@ function playTone(type: "ok" | "err", muted: boolean) {
 }
 
 export default function AdminPosPage() {
-  const { t } = useAdminLang();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const catalogScrollRef = useRef<HTMLDivElement>(null);
   const lastCatalogFetchRef = useRef<number>(0);
@@ -608,7 +606,7 @@ export default function AdminPosPage() {
               : "text-[#6B7280]"
           }`}
         >
-          {t("posMobileCatalog")}
+          {"Products"}
         </button>
         <button
           type="button"
@@ -619,7 +617,7 @@ export default function AdminPosPage() {
               : "text-[#6B7280]"
           }`}
         >
-          {t("posMobileBill")} ({totalItemCount})
+          {"Bill"} ({totalItemCount})
         </button>
       </div>
 
@@ -646,7 +644,7 @@ export default function AdminPosPage() {
                   setSearchQ(e.target.value);
                   setCatalogPage(1);
                 }}
-                placeholder={t("posSearchPlaceholder")}
+                placeholder="Scan barcode or search product name... (F2)"
                 className="h-11 w-full rounded-xl border border-[#ECEEF2] bg-[#F6F7F9] pr-16 pl-10 font-sans text-[13px] text-[#111111] placeholder:text-[#6B7280] focus:border-[#111111] focus:bg-white focus:outline-none"
               />
               {searchQ.trim() && (
@@ -654,7 +652,7 @@ export default function AdminPosPage() {
                   type="submit"
                   className="absolute right-1.5 h-8 rounded-lg bg-[#E11D2E] px-3 font-sans text-[12px] font-medium text-white hover:bg-[#C81626]"
                 >
-                  {t("posAdd")}
+                  {"Add"}
                 </button>
               )}
             </form>
@@ -665,7 +663,7 @@ export default function AdminPosPage() {
               className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#ECEEF2] bg-white px-3.5 font-sans text-[13px] font-medium text-[#111111] transition-colors hover:border-[#111111]"
             >
               <Camera className="h-4 w-4 text-[#E11D2E]" />
-              <span>{t("posCamera")}</span>
+              <span>Camera</span>
             </button>
 
             <button
@@ -697,7 +695,7 @@ export default function AdminPosPage() {
                   : "border-transparent bg-[#F6F7F9] text-[#6B7280] hover:bg-[#ECEEF2] hover:text-[#111111]"
               }`}
             >
-              <span>{t("posAllProducts")}</span>
+              <span>All Products</span>
               <span
                 className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                   activeCategory === "All"
@@ -781,7 +779,7 @@ export default function AdminPosPage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-block rounded-full bg-[#FFF1F2] px-2.5 py-0.5 text-[11px] font-medium text-[#E11D2E]">
-                        {t("posScannedItem")}
+                        {"Scanned Item"}
                       </span>
                       {inspected.scannedUnit ? (
                         <span className="inline-block rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-700">
@@ -810,7 +808,7 @@ export default function AdminPosPage() {
                             : "bg-emerald-50 text-emerald-700"
                         }`}
                       >
-                        {inspected.variant.stock} {t("posInStock")}
+                        {inspected.variant.stock} {"in stock"}
                       </span>
                     </div>
                   </div>
@@ -876,7 +874,7 @@ export default function AdminPosPage() {
                   className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#ECEEF2] bg-[#F6F7F9] px-3 font-sans text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111] hover:bg-white"
                 >
                   <Barcode className="h-3.5 w-3.5 text-[#E11D2E]" />
-                  <span>{t("posPrintSticker")}</span>
+                  <span>Print Label</span>
                 </Link>
               </div>
 
@@ -1079,7 +1077,7 @@ export default function AdminPosPage() {
           <div className="flex shrink-0 items-center justify-between pb-3">
             <div className="flex items-center gap-2">
               <h2 className="font-sans text-[15px] font-semibold text-[#111111]">
-                {t("posCartTitle")}
+                {"Current Sale"}
               </h2>
               <span className="rounded-full bg-[#111111] px-2 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
                 {totalItemCount}
@@ -1096,7 +1094,7 @@ export default function AdminPosPage() {
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#ECEEF2] bg-white px-3 py-1.5 font-sans text-[11px] font-semibold text-[#6B7280] transition-colors hover:border-[#E11D2E] hover:text-[#E11D2E]"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>{t("posClearCart")}</span>
+                <span>Clear</span>
               </button>
             )}
           </div>
@@ -1109,10 +1107,10 @@ export default function AdminPosPage() {
                   <Barcode className="h-5 w-5" />
                 </div>
                 <p className="mt-3 font-sans text-[13px] font-medium text-[#111111]">
-                  {t("posReadyTitle")}
+                  {"Ready to sell"}
                 </p>
                 <p className="mt-1 max-w-[220px] font-sans text-[12px] text-[#6B7280]">
-                  {t("posReadySub")}
+                  {"Scan a barcode or tap any product on the left"}
                 </p>
               </div>
             ) : (
@@ -1225,7 +1223,7 @@ export default function AdminPosPage() {
               {/* Direct Discount Row */}
               <div className="flex items-center gap-2">
                 <span className="shrink-0 font-sans text-[12px] font-medium text-[#6B7280]">
-                  {t("posDiscount")}
+                  {"Discount"}
                 </span>
                 <div className="inline-flex shrink-0 rounded-lg border border-[#ECEEF2] bg-[#F6F7F9] p-0.5 text-[11px] font-medium">
                   <button
@@ -1267,10 +1265,10 @@ export default function AdminPosPage() {
                   <User className="h-3.5 w-3.5 text-[#6B7280]" />
                   <span>
                     {extrasOpen
-                      ? t("posHideCustomer")
+                      ? "Hide customer"
                       : customerName.trim() ||
                         customerPhone.trim() ||
-                        t("posWalkIn")}
+                        "Walk-in customer"}
                   </span>
                 </button>
               </div>
@@ -1281,14 +1279,14 @@ export default function AdminPosPage() {
                     type="text"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder={t("posCustomerName")}
+                    placeholder="Customer name (optional)"
                     className="h-9 w-full rounded-xl border border-[#ECEEF2] bg-[#F6F7F9] px-3 font-sans text-[12px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
                   />
                   <input
                     type="tel"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder={t("posCustomerPhone")}
+                    placeholder="Phone number (optional)"
                     className="h-9 w-full rounded-xl border border-[#ECEEF2] bg-[#F6F7F9] px-3 font-mono text-[12px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -1298,28 +1296,28 @@ export default function AdminPosPage() {
             {/* Totals White Card */}
             <div className="space-y-1.5 rounded-2xl border border-[#ECEEF2] bg-white p-3.5 font-sans text-[13px]">
               <div className="flex justify-between text-[#6B7280]">
-                <span>{t("posSubtotal")}</span>
+                <span>Subtotal</span>
                 <span className="font-medium text-[#111111] tabular-nums">
                   {formatPrice(subtotal)}
                 </span>
               </div>
               {discountAmount > 0 && (
                 <div className="flex justify-between text-[#E11D2E]">
-                  <span>{t("posDiscount")}</span>
+                  <span>Discount</span>
                   <span className="font-medium tabular-nums">
                     -{formatPrice(discountAmount)}
                   </span>
                 </div>
               )}
               <div className="flex items-center justify-between border-t border-dashed border-[#ECEEF2] pt-2 text-[15px] font-semibold text-[#111111]">
-                <span>{t("posTotal")}</span>
+                <span>Total</span>
                 <span className="text-[18px] font-bold tabular-nums">
                   {formatPrice(grandTotal)}
                 </span>
               </div>
               {paymentMethod === "CASH" && cashNumeric > grandTotal && (
                 <div className="flex justify-between pt-0.5 text-[13px] font-semibold text-emerald-700 tabular-nums">
-                  <span>{t("posChangeReturn")}</span>
+                  <span>Change due</span>
                   <span>{formatPrice(changeReturn)}</span>
                 </div>
               )}
@@ -1330,11 +1328,11 @@ export default function AdminPosPage() {
               <div className="grid grid-cols-5 gap-1.5">
                 {(
                   [
-                    { id: "CASH", label: t("posCash"), icon: Banknote },
-                    { id: "BKASH", label: t("posBkash"), icon: Smartphone },
-                    { id: "NAGAD", label: t("posNagad"), icon: Smartphone },
-                    { id: "CARD", label: t("posCard"), icon: CreditCard },
-                    { id: "SPLIT", label: t("posSplit"), icon: Split },
+                    { id: "CASH", label: "Cash", icon: Banknote },
+                    { id: "BKASH", label: "bKash", icon: Smartphone },
+                    { id: "NAGAD", label: "Nagad", icon: Smartphone },
+                    { id: "CARD", label: "Card", icon: CreditCard },
+                    { id: "SPLIT", label: "Split", icon: Split },
                   ] as const
                 ).map((m) => {
                   const Icon = m.icon;
@@ -1364,7 +1362,7 @@ export default function AdminPosPage() {
                     min={0}
                     value={cashTendered}
                     onChange={(e) => setCashTendered(e.target.value)}
-                    placeholder={t("posCashReceived")}
+                    placeholder="Cash received (blank = exact total)"
                     className="h-10 w-full rounded-xl border border-[#ECEEF2] bg-[#F6F7F9] px-3 font-mono text-[13px] font-semibold text-[#111111] placeholder:font-sans placeholder:text-[12px] placeholder:font-normal focus:border-[#111111] focus:bg-white focus:outline-none"
                   />
                   <div className="grid grid-cols-4 gap-1.5">
@@ -1373,7 +1371,7 @@ export default function AdminPosPage() {
                       onClick={() => setCashTendered(String(grandTotal))}
                       className="h-8 rounded-lg border border-[#ECEEF2] bg-[#F6F7F9] font-sans text-[11px] font-medium text-[#111111] hover:border-[#111111] hover:bg-white"
                     >
-                      {t("posExact")}
+                      {"Exact"}
                     </button>
                     {[500, 1000, 2000].map((amt) => (
                       <button
@@ -1469,8 +1467,8 @@ export default function AdminPosPage() {
               className="h-12 w-full rounded-xl bg-[#E11D2E] font-sans text-[14px] font-semibold text-white shadow-[0_10px_24px_-8px_rgba(225,29,46,0.7)] transition-all hover:bg-[#C81626] active:scale-[0.99] disabled:opacity-45"
             >
               {checkingOut
-                ? t("posProcessing")
-                : `${t("posCharge")} · ${formatPrice(grandTotal)}`}
+                ? "Processing..."
+                : `${"Charge"} · ${formatPrice(grandTotal)}`}
             </button>
           </div>
         </aside>

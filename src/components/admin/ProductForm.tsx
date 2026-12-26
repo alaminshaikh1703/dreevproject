@@ -18,7 +18,6 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useAdminLang } from "@/src/components/admin/AdminLangProvider";
 import { isHiddenColorName } from "@/src/lib/catalog";
 
 export interface CategoryOption {
@@ -360,7 +359,6 @@ export function ProductForm({
   canViewCost?: boolean;
 }) {
   const router = useRouter();
-  const { t } = useAdminLang();
   const isEdit = Boolean(initial?.id);
   const [savedProductId, setSavedProductId] = useState<string | null>(null);
   const [bulkStockInputs, setBulkStockInputs] = useState<Record<string, string>>(
@@ -698,28 +696,22 @@ export function ProductForm({
     setUploadingBlockUid(blockUid);
     setError(null);
 
-    const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-    const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
     const uploaded: string[] = [];
 
     try {
       for (const file of fileArr) {
-        if (cloudName && uploadPreset) {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("upload_preset", uploadPreset);
-          const res = await fetch(
-            `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-            { method: "POST", body: formData }
-          );
-          const data = (await res.json()) as {
-            secure_url?: string;
-            error?: { message?: string };
-          };
-          if (!res.ok || !data.secure_url) {
-            throw new Error(data.error?.message || "Cloudinary upload failed");
-          }
-          uploaded.push(data.secure_url);
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/admin/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const data = (await res.json().catch(() => null)) as {
+          url?: string;
+          error?: string;
+        } | null;
+        if (res.ok && data?.url) {
+          uploaded.push(data.url);
         } else {
           const dataUrl = await compressImageToDataUrl(file);
           uploaded.push(dataUrl);
@@ -943,9 +935,9 @@ export function ProductForm({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4">
           <div>
             <p className="text-[14px] font-semibold text-emerald-900">
-              {t("pfSavedTitle")}
+              {"Product saved!"}
             </p>
-            <p className="text-[12px] text-emerald-700">{t("pfSavedSub")}</p>
+            <p className="text-[12px] text-emerald-700">You can print barcode labels for this product right now.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -953,13 +945,13 @@ export function ProductForm({
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#E11D2E] px-4 text-[13px] font-medium text-white hover:bg-[#C81626]"
             >
               <Barcode className="h-4 w-4" />
-              <span>{t("pfPrintLabelsNow")}</span>
+              <span>Print labels now</span>
             </Link>
             <Link
               href="/admin/products"
               className="inline-flex h-9 items-center rounded-xl border border-emerald-300 bg-white px-3.5 text-[13px] font-medium text-emerald-900 hover:bg-emerald-100/50"
             >
-              {t("pfBackToList")}
+              {"Go to products"}
             </Link>
             <button
               type="button"
@@ -982,7 +974,7 @@ export function ProductForm({
               }}
               className="inline-flex h-9 items-center rounded-xl border border-[#ECEEF2] bg-white px-3.5 text-[13px] font-medium text-[#111111] hover:border-[#111111]"
             >
-              {t("pfAddAnother")}
+              {"Add another"}
             </button>
           </div>
         </div>
@@ -1001,7 +993,7 @@ export function ProductForm({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#111111]">
-                {isEdit ? name || t("titleEditProduct") : t("pfAddTitle")}
+                {isEdit ? name || "Edit Product" : "Add new product"}
               </h2>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
@@ -1010,7 +1002,7 @@ export function ProductForm({
                     : "bg-[#F6F7F9] text-[#6B7280]"
                 }`}
               >
-                {isActive ? t("ptActive") : t("ptDraft")}
+                {isActive ? "Active" : "Draft"}
               </span>
             </div>
             <p className="text-[12px] text-[#6B7280]">
@@ -1031,14 +1023,14 @@ export function ProductForm({
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#ECEEF2] bg-[#F6F7F9] px-3.5 text-[13px] font-medium text-[#111111] transition-colors hover:border-[#111111] hover:bg-white"
             >
               <Barcode className="h-4 w-4 text-[#E11D2E]" />
-              <span>{t("pfPrintLabels")}</span>
+              <span>Print labels</span>
             </Link>
           ) : null}
           <Link
             href="/admin/products"
             className="inline-flex h-9 items-center rounded-xl border border-[#ECEEF2] bg-white px-3.5 text-[13px] font-medium text-[#6B7280] transition-colors hover:border-[#111111] hover:text-[#111111]"
           >
-            {t("pfCancel")}
+            {"Cancel"}
           </Link>
           <button
             type="submit"
@@ -1048,10 +1040,10 @@ export function ProductForm({
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>
               {saving
-                ? t("pfSaving")
+                ? "Saving..."
                 : isEdit
-                  ? t("pfSaveChanges")
-                  : t("pfSave")}
+                  ? "Save changes"
+                  : "Save product"}
             </span>
           </button>
         </div>
@@ -1623,11 +1615,11 @@ export function ProductForm({
                     <div>
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[13px] font-medium text-[#111111]">
-                          {block.name} {t("pfSizesStock")}
+                          {block.name} {"sizes & stock"}
                         </span>
                         <div className="flex items-center gap-1.5">
                           <span className="text-[11px] text-[#6B7280]">
-                            {t("pfSetAllStock")}:
+                            {"Set all sizes"}:
                           </span>
                           <input
                             type="number"
@@ -1647,7 +1639,7 @@ export function ProductForm({
                             onClick={() => handleApplySameStock(block.uid)}
                             className="h-7 rounded-lg bg-[#111111] px-2.5 text-[11px] font-medium text-white hover:bg-[#E11D2E]"
                           >
-                            {t("pfApply")}
+                            {"Apply"}
                           </button>
                         </div>
                       </div>

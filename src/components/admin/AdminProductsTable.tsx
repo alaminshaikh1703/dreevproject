@@ -13,7 +13,6 @@ import {
   X,
 } from "lucide-react";
 import { formatPrice } from "@/src/config/store";
-import { useAdminLang } from "@/src/components/admin/AdminLangProvider";
 import { ProductCsvImportModal } from "@/src/components/admin/ProductCsvImportModal";
 
 export interface AdminProductListItem {
@@ -49,7 +48,6 @@ export function AdminProductsTable({
 }: {
   initialProducts: AdminProductListItem[];
 }) {
-  const { t } = useAdminLang();
   const router = useRouter();
   const [products, setProducts] =
     useState<AdminProductListItem[]>(initialProducts);
@@ -219,7 +217,7 @@ export function AdminProductsTable({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <h2 className="font-sans text-[18px] font-semibold tracking-[-0.015em] text-[#111111]">
-            {t("titleProducts")}
+            {"Products"}
           </h2>
           <span className="rounded-full bg-white px-2.5 py-0.5 font-sans text-[12px] font-medium text-[#6B7280] tabular-nums ring-1 ring-[#ECEEF2]">
             {filtered.length}
@@ -239,7 +237,7 @@ export function AdminProductsTable({
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#E11D2E] px-4 font-sans text-[13px] font-medium text-white transition-colors hover:bg-[#C81626]"
           >
             <Plus className="h-4 w-4" strokeWidth={2} />
-            <span>{t("newProduct")}</span>
+            <span>New Product</span>
           </Link>
         </div>
       </div>
@@ -263,7 +261,7 @@ export function AdminProductsTable({
       {selectedIds.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#111111]/15 bg-[#111111] px-4 py-2.5 text-white">
           <span className="font-sans text-[13px] font-medium tabular-nums">
-            {selectedIds.length} {t("ptSelected")}
+            {selectedIds.length} {"selected"}
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -271,7 +269,7 @@ export function AdminProductsTable({
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-3 font-sans text-[12px] font-medium text-white hover:bg-[#C81626]"
             >
               <Barcode className="h-3.5 w-3.5" />
-              <span>{t("ptPrintSelected")}</span>
+              <span>Print labels</span>
             </Link>
             <button
               type="button"
@@ -279,7 +277,7 @@ export function AdminProductsTable({
               onClick={() => void bulkSetStatus(true)}
               className="h-8 rounded-lg bg-white/15 px-3 font-sans text-[12px] font-medium text-white hover:bg-white/25 disabled:opacity-50"
             >
-              {t("ptSetActive")}
+              {"Set Active"}
             </button>
             <button
               type="button"
@@ -287,14 +285,14 @@ export function AdminProductsTable({
               onClick={() => void bulkSetStatus(false)}
               className="h-8 rounded-lg bg-white/15 px-3 font-sans text-[12px] font-medium text-white hover:bg-white/25 disabled:opacity-50"
             >
-              {t("ptSetDraft")}
+              {"Set Draft"}
             </button>
             <button
               type="button"
               onClick={() => setSelectedIds([])}
               className="h-8 rounded-lg px-2 text-[12px] text-neutral-300 hover:text-white"
             >
-              {t("pfCancel")}
+              {"Cancel"}
             </button>
           </div>
         </div>
@@ -334,7 +332,7 @@ export function AdminProductsTable({
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder={t("ptSearchPlaceholder")}
+                placeholder="Search product name or brand..."
                 className="h-9 w-full rounded-xl border border-[#ECEEF2] bg-[#F6F7F9] pr-3 pl-9 text-[13px] text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
               />
             </div>

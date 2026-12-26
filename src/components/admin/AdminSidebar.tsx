@@ -21,11 +21,10 @@ import {
   ShoppingCart,
   Sparkles,
   Store,
+  Users,
   X,
 } from "lucide-react";
 import { PosQuickGuideModal } from "@/src/components/admin/PosQuickGuideModal";
-import { useAdminLang } from "@/src/components/admin/AdminLangProvider";
-import type { AdminDictKey } from "@/src/lib/adminI18n";
 import {
   getRoleDisplayName,
   isAdminOnlyPath,
@@ -33,88 +32,89 @@ import {
 } from "@/src/lib/adminRbac";
 
 const NAV_GROUPS: readonly {
-  titleKey: AdminDictKey;
+  title: string;
   adminOnly?: boolean;
   items: readonly {
     href: string;
-    labelKey: AdminDictKey;
+    label: string;
     icon: typeof LayoutDashboard;
     exact?: boolean;
     adminOnly?: boolean;
   }[];
 }[] = [
   {
-    titleKey: "groupSell",
+    title: "SELL",
     items: [
-      { href: "/admin", labelKey: "navOverview", icon: LayoutDashboard, exact: true },
-      { href: "/admin/pos", labelKey: "navPos", icon: ShoppingCart },
-      { href: "/admin/orders", labelKey: "navOrders", icon: Receipt },
+      { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
+      { href: "/admin/pos", label: "POS Counter", icon: ShoppingCart },
+      { href: "/admin/orders", label: "Orders", icon: Receipt },
+      { href: "/admin/clients", label: "Clients", icon: Users },
     ],
   },
   {
-    titleKey: "groupCatalog",
+    title: "CATALOG",
     items: [
-      { href: "/admin/products", labelKey: "navProducts", icon: Package },
-      { href: "/admin/barcodes", labelKey: "navBarcodes", icon: Barcode },
-      { href: "/admin/inventory", labelKey: "navInventory", icon: Boxes },
-      { href: "/admin/categories", labelKey: "navCategories", icon: FolderTree },
-      { href: "/admin/collections", labelKey: "navCollections", icon: Sparkles },
+      { href: "/admin/products", label: "Products", icon: Package },
+      { href: "/admin/barcodes", label: "Barcodes", icon: Barcode },
+      { href: "/admin/inventory", label: "Inventory", icon: Boxes },
+      { href: "/admin/categories", label: "Categories", icon: FolderTree },
+      { href: "/admin/collections", label: "Collections", icon: Sparkles },
     ],
   },
   {
-    titleKey: "groupStore",
+    title: "STORE & INSIGHTS",
     adminOnly: true,
     items: [
-      { href: "/admin/online-store", labelKey: "navOnlineStore", icon: Store, adminOnly: true },
-      { href: "/admin/reports", labelKey: "navReports", icon: BarChart3, adminOnly: true },
+      { href: "/admin/online-store", label: "Online Store", icon: Store, adminOnly: true },
+      { href: "/admin/reports", label: "Reports", icon: BarChart3, adminOnly: true },
     ],
   },
 ];
 
-function getPageMetaKeys(pathname: string): {
-  titleKey: AdminDictKey;
-  subtitleKey: AdminDictKey;
-} {
+function getPageMeta(pathname: string): { title: string; subtitle: string } {
   if (pathname === "/admin") {
-    return { titleKey: "titleOverview", subtitleKey: "subOverview" };
+    return { title: "Overview", subtitle: "Live showroom & catalog operations" };
   }
   if (pathname === "/admin/pos") {
-    return { titleKey: "titlePos", subtitleKey: "subPos" };
+    return { title: "POS Counter", subtitle: "Scan barcodes hands-free or tap items to bill" };
   }
   if (pathname.startsWith("/admin/orders")) {
-    return { titleKey: "titleOrders", subtitleKey: "subOrders" };
+    return { title: "Orders & Returns", subtitle: "POS receipts, online orders & exchanges" };
+  }
+  if (pathname.startsWith("/admin/clients")) {
+    return { title: "Clients", subtitle: "Customer directory, total spend & purchase history" };
   }
   if (pathname === "/admin/products/new") {
-    return { titleKey: "titleNewProduct", subtitleKey: "subNewProduct" };
+    return { title: "Add Product", subtitle: "Add colors, photos, sizes & stock" };
   }
   if (pathname.startsWith("/admin/products/")) {
-    return { titleKey: "titleEditProduct", subtitleKey: "subEditProduct" };
+    return { title: "Edit Product", subtitle: "Update details, photos, pricing & stock" };
   }
   if (pathname.startsWith("/admin/products")) {
-    return { titleKey: "titleProducts", subtitleKey: "subProducts" };
+    return { title: "Products", subtitle: "Manage products, stock & labels" };
   }
   if (pathname.startsWith("/admin/barcodes")) {
-    return { titleKey: "titleBarcodes", subtitleKey: "subBarcodes" };
+    return { title: "Print Labels", subtitle: "Thermal roll Code-128 price labels (38×25 / 50×30)" };
   }
   if (pathname.startsWith("/admin/inventory")) {
-    return { titleKey: "titleInventory", subtitleKey: "subInventory" };
+    return { title: "Inventory", subtitle: "Fast stock adjustments & audit trail" };
   }
   if (pathname.startsWith("/admin/categories")) {
-    return { titleKey: "titleCategories", subtitleKey: "subCategories" };
+    return { title: "Categories", subtitle: "Organize navigation & shop categories" };
   }
   if (pathname.startsWith("/admin/collections")) {
-    return { titleKey: "titleCollections", subtitleKey: "subCollections" };
+    return { title: "Collections", subtitle: "Manage seasonal drops & campaigns" };
   }
   if (pathname.startsWith("/admin/online-store")) {
-    return { titleKey: "titleOnlineStore", subtitleKey: "subOnlineStore" };
+    return { title: "Online Store", subtitle: "Customize banner, hero & lookbook" };
   }
   if (pathname.startsWith("/admin/reports")) {
-    return { titleKey: "titleReports", subtitleKey: "subReports" };
+    return { title: "Reports & Profit", subtitle: "Net profit, payment mix & batch valuation" };
   }
   if (pathname.startsWith("/admin/settings")) {
-    return { titleKey: "titleSettings", subtitleKey: "subSettings" };
+    return { title: "Settings", subtitle: "Delivery fees, merchant accounts & receipt footer" };
   }
-  return { titleKey: "titleOverview", subtitleKey: "subOverview" };
+  return { title: "Overview", subtitle: "Live showroom & catalog operations" };
 }
 
 export function AdminShell({
@@ -130,7 +130,6 @@ export function AdminShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { lang, setLang, t } = useAdminLang();
   const [expanded, setExpanded] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(!initialHasSeenPosGuide);
@@ -162,11 +161,7 @@ export function AdminShell({
     .filter((g) => g.items.length > 0);
 
   const isPosPage = pathname === "/admin/pos";
-  const pageMetaKeys = getPageMetaKeys(pathname);
-  const pageMeta = {
-    title: t(pageMetaKeys.titleKey),
-    subtitle: t(pageMetaKeys.subtitleKey),
-  };
+  const pageMeta = getPageMeta(pathname);
   const initials =
     userName
       .split(" ")
@@ -209,26 +204,6 @@ export function AdminShell({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-full bg-white/10 p-0.5 text-[11px] font-medium">
-            <button
-              type="button"
-              onClick={() => setLang("bn")}
-              className={`rounded-full px-2 py-0.5 transition-colors ${
-                lang === "bn" ? "bg-[#E11D2E] text-white" : "text-neutral-300"
-              }`}
-            >
-              বাংলা
-            </button>
-            <button
-              type="button"
-              onClick={() => setLang("en")}
-              className={`rounded-full px-2 py-0.5 transition-colors ${
-                lang === "en" ? "bg-[#E11D2E] text-white" : "text-neutral-300"
-              }`}
-            >
-              EN
-            </button>
-          </div>
           {!isPosPage && (
             <Link
               href="/admin/pos"
@@ -281,14 +256,14 @@ export function AdminShell({
 
               <nav className="mt-4 flex-1 space-y-5 overflow-y-auto pr-1">
                 {visibleNavGroups.map((group) => (
-                  <div key={group.titleKey}>
+                  <div key={group.title}>
                     <p className="mb-2 px-3 font-sans text-[10px] font-semibold tracking-[0.12em] text-neutral-500 uppercase">
-                      {t(group.titleKey)}
+                      {group.title}
                     </p>
                     <div className="space-y-1">
                       {group.items.map((item) => {
                         const Icon = item.icon;
-                        const label = t(item.labelKey);
+                        const label = item.label;
                         const active = item.exact
                           ? pathname === item.href
                           : pathname.startsWith(item.href);
@@ -425,19 +400,19 @@ export function AdminShell({
         <nav className="my-3 flex w-full flex-1 flex-col gap-3 overflow-y-auto overflow-x-visible py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {visibleNavGroups.map((group, gi) => (
             <div
-              key={group.titleKey}
+              key={group.title}
               className={`flex flex-col gap-1 ${
                 gi > 0 && !expanded ? "border-t border-white/10 pt-2.5" : ""
               }`}
             >
               {expanded && (
                 <p className="mb-1 px-2.5 font-sans text-[10px] font-semibold tracking-[0.12em] text-neutral-500 uppercase">
-                  {t(group.titleKey)}
+                  {group.title}
                 </p>
               )}
               {group.items.map((item) => {
                 const Icon = item.icon;
-                const label = t(item.labelKey);
+                const label = item.label;
                 const active = item.exact
                   ? pathname === item.href
                   : pathname.startsWith(item.href);
@@ -563,40 +538,10 @@ export function AdminShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2.5">
-            {/* Bilingual Toggle: বাংলা | EN */}
-            <div
-              role="group"
-              aria-label="Admin language"
-              className="inline-flex h-9 items-center rounded-full border border-[#ECEEF2] bg-[#F6F7F9] p-0.5 text-[12px] font-medium"
-            >
-              <button
-                type="button"
-                onClick={() => setLang("bn")}
-                className={`h-8 rounded-full px-3 transition-colors ${
-                  lang === "bn"
-                    ? "bg-[#111111] text-white shadow-2xs"
-                    : "text-[#6B7280] hover:text-[#111111]"
-                }`}
-              >
-                বাংলা
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang("en")}
-                className={`h-8 rounded-full px-3 transition-colors ${
-                  lang === "en"
-                    ? "bg-[#111111] text-white shadow-2xs"
-                    : "text-[#6B7280] hover:text-[#111111]"
-                }`}
-              >
-                EN
-              </button>
-            </div>
-
             {isPosPage ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-sans text-[12px] font-medium text-emerald-700">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                {t("scannerReady")}
+                Scanner Ready
               </span>
             ) : (
               <Link
@@ -604,7 +549,7 @@ export function AdminShell({
                 className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#E11D2E] px-4 font-sans text-[13px] font-medium text-white transition-colors hover:bg-[#C81626]"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>{t("newProduct")}</span>
+                <span>New Product</span>
               </Link>
             )}
 

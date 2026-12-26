@@ -2,8 +2,13 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { AdminUsersManager } from "@/src/components/admin/AdminUsersManager";
+import { AdminCouponsManager } from "@/src/components/admin/AdminCouponsManager";
+import { AdminTrackingTagsPanel } from "@/src/components/admin/AdminTrackingTagsPanel";
+
+type SettingsTab = "general" | "tracking";
 
 export default function AdminSettingsPage() {
+  const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [announcementEnabled, setAnnouncementEnabled] = useState(true);
   const [announcementText, setAnnouncementText] = useState("");
   const [heroHeadline, setHeroHeadline] = useState("");
@@ -79,16 +84,48 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <span className="inline-block rounded-full bg-[#FFF1F2] px-3 py-0.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#E11D2E] uppercase">
-          Configuration
-        </span>
-        <h2 className="mt-1 font-sans text-xl font-bold text-[#111111]">
-          Store Settings
-        </h2>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="inline-block rounded-full bg-[#FFF1F2] px-3 py-0.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#E11D2E] uppercase">
+            Configuration
+          </span>
+          <h2 className="mt-1 font-sans text-xl font-bold text-[#111111]">
+            Store Settings
+          </h2>
+        </div>
+
+        {/* Settings Tab Switcher */}
+        <div className="inline-flex rounded-full border border-[#ECEEF2] bg-white p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab("general")}
+            className={`rounded-full px-4 py-1.5 font-sans text-xs font-semibold transition-colors ${
+              activeTab === "general"
+                ? "bg-[#111111] text-white"
+                : "text-[#6B7280] hover:text-[#111111]"
+            }`}
+          >
+            General &amp; Coupons
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("tracking")}
+            className={`rounded-full px-4 py-1.5 font-sans text-xs font-semibold transition-colors ${
+              activeTab === "tracking"
+                ? "bg-[#E11D2E] text-white"
+                : "text-[#6B7280] hover:text-[#111111]"
+            }`}
+          >
+            Tags &amp; Verification
+          </button>
+        </div>
       </div>
 
-      <form
+      {activeTab === "tracking" ? (
+        <AdminTrackingTagsPanel />
+      ) : (
+        <>
+          <form
         onSubmit={handleSave}
         className="space-y-5 rounded-2xl border border-[#ECEEF2] bg-white p-6"
       >
@@ -319,7 +356,11 @@ export default function AdminSettingsPage() {
         </div>
       </form>
 
-      <AdminUsersManager />
+          <AdminCouponsManager />
+
+          <AdminUsersManager />
+        </>
+      )}
     </div>
   );
 }

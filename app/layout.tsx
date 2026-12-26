@@ -9,6 +9,8 @@ import {
 } from "next/font/google";
 import { CartProvider } from "@/src/context/CartContext";
 import { StorefrontFooterGate } from "@/src/components/layout/StorefrontFooterGate";
+import { StorefrontTrackingScripts } from "@/src/components/layout/StorefrontTrackingScripts";
+import { getTrackingTags } from "@/src/lib/trackingTags";
 import "./globals.css";
 
 const bigShoulders = Big_Shoulders({
@@ -57,11 +59,32 @@ export const viewport: Viewport = {
   ],
 };
 
-export const metadata: Metadata = {
-  title: "DREEVV — Contemporary Streetwear, Sneakers & Headwear",
-  description:
-    "Curated sneakers, heavyweight garments, structured caps, and everyday hardware engineered for modern rotation.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const tags = await getTrackingTags();
+  const otherMeta: Record<string, string> = {};
+  if (tags.facebookDomainVerification) {
+    otherMeta["facebook-domain-verification"] = tags.facebookDomainVerification;
+  }
+
+  return {
+    title: "DREEVV — Contemporary Streetwear, Sneakers & Headwear",
+    description:
+      "Curated sneakers, heavyweight garments, structured caps, and everyday hardware engineered for modern rotation.",
+    ...(tags.googleSiteVerification
+      ? {
+          verification: {
+            google: tags.googleSiteVerification,
+          },
+        }
+      : {}),
+    ...(Object.keys(otherMeta).length > 0 ? { other: otherMeta } : {}),
+  };
+}
+
+async function LiveTrackingScriptsLoader() {
+  const tags = await getTrackingTags();
+  return <StorefrontTrackingScripts tags={tags} />;
+}
 
 export default function RootLayout({
   children,
@@ -78,6 +101,9 @@ export default function RootLayout({
           <div className="flex-1">{children}</div>
           <Suspense fallback={null}>
             <StorefrontFooterGate />
+          </Suspense>
+          <Suspense fallback={null}>
+            <LiveTrackingScriptsLoader />
           </Suspense>
         </CartProvider>
       </body>

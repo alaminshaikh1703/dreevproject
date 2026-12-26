@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
 import { getAdminSession } from "@/src/lib/adminAuth";
+import { verifySameOrigin } from "@/src/lib/verifySameOrigin";
 import { isFullAdmin } from "@/src/lib/adminRbac";
 import { revalidateStorefront } from "@/src/lib/revalidateStorefront";
 import { getSafeErrorMessage } from "@/src/lib/safeApiError";
@@ -61,6 +62,9 @@ export async function GET() {
  * POST /api/admin/products/import -> Bulk-imports products + variants + serialized barcodes from CSV.
  */
 export async function POST(request: Request) {
+  const csrfError = verifySameOrigin(request);
+  if (csrfError) return csrfError;
+
   const session = await getAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

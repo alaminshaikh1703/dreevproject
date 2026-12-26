@@ -2,14 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { Suspense } from "react";
 import { StorefrontShell } from "@/src/components/home/StorefrontShell";
-import { ShopTheFitLookbook } from "@/src/components/home/ShopTheFitLookbook";
-import { SectionTransition } from "@/src/components/home/MotionPrimitives";
-import { NewArrivals } from "@/src/components/home/NewArrivals";
 import { ShopByCategory } from "@/src/components/home/ShopByCategory";
-import { BrandLogoMarquee } from "@/src/components/home/BrandLogoMarquee";
+import { NewArrivals } from "@/src/components/home/NewArrivals";
+import { ShopTheFitLookbook } from "@/src/components/home/ShopTheFitLookbook";
 import { SplitVideoShowcase } from "@/src/components/home/SplitVideoShowcase";
-import { EditorialFeatures } from "@/src/components/home/EditorialFeatures";
+import { BrandLogoMarquee } from "@/src/components/home/BrandLogoMarquee";
 import { CustomerReviews } from "@/src/components/home/CustomerReviews";
+import { SectionTransition } from "@/src/components/home/MotionPrimitives";
 import {
   getLiveCatalogProducts,
   getLiveStorefrontSettings,
@@ -69,17 +68,16 @@ async function LiveHomeContent({ logos }: { logos: string[] }) {
 
   return (
     <StorefrontShell liveSettings={liveSettings}>
-      <ShopTheFitLookbook liveLooks={liveLooks} />
-      <SectionTransition>
-        <NewArrivals liveProducts={liveProducts} />
-      </SectionTransition>
       <SectionTransition>
         <ShopByCategory
           liveProducts={liveProducts}
           bentoImages={liveSettings.categoryBentoImages}
         />
       </SectionTransition>
-      <BrandLogoMarquee logos={logos} />
+      <SectionTransition>
+        <NewArrivals liveProducts={liveProducts} />
+      </SectionTransition>
+      <ShopTheFitLookbook liveLooks={liveLooks} />
       <SplitVideoShowcase
         liveShowcase={{
           mediaType: liveSettings.showcaseMediaType,
@@ -90,9 +88,7 @@ async function LiveHomeContent({ logos }: { logos: string[] }) {
           rightImage: liveSettings.showcaseRightImage,
         }}
       />
-      <SectionTransition>
-        <EditorialFeatures />
-      </SectionTransition>
+      <BrandLogoMarquee logos={logos} />
       <SectionTransition>
         <CustomerReviews />
       </SectionTransition>
@@ -107,18 +103,15 @@ export default function HomePage() {
     <Suspense
       fallback={
         <StorefrontShell>
-          <ShopTheFitLookbook />
-          <SectionTransition>
-            <NewArrivals />
-          </SectionTransition>
           <SectionTransition>
             <ShopByCategory />
           </SectionTransition>
-          <BrandLogoMarquee logos={logos} />
-          <SplitVideoShowcase />
           <SectionTransition>
-            <EditorialFeatures />
+            <NewArrivals />
           </SectionTransition>
+          <ShopTheFitLookbook />
+          <SplitVideoShowcase />
+          <BrandLogoMarquee logos={logos} />
           <SectionTransition>
             <CustomerReviews />
           </SectionTransition>

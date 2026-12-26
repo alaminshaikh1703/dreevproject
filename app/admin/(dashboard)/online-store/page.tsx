@@ -44,35 +44,26 @@ async function uploadMediaFile(
   file: File,
   kind: "image" | "video"
 ): Promise<string> {
-  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+  const formData = new FormData();
+  formData.append("file", file);
 
-  if (cloudName && uploadPreset) {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("upload_preset", uploadPreset);
-    const endpoint =
-      kind === "video"
-        ? `https://api.cloudinary.com/v1_1/${cloudName}/video/upload`
-        : `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`;
-    const res = await fetch(endpoint, { method: "POST", body: formData });
-    const data = (await res.json()) as {
-      secure_url?: string;
-      error?: { message?: string };
-    };
-    if (!res.ok || !data.secure_url) {
-      throw new Error(data.error?.message || "Cloudinary upload failed");
+  const res = await fetch("/api/admin/upload", {
+    method: "POST",
+    body: formData,
+  });
+  const data = (await res.json().catch(() => null)) as {
+    url?: string;
+    error?: string;
+  } | null;
+
+  if (!res.ok || !data?.url) {
+    if (kind === "image") {
+      return compressImageToDataUrl(file);
     }
-    return data.secure_url;
+    throw new Error(data?.error || "Video upload failed. Use MP4/WebM under 50MB.");
   }
 
-  if (kind === "video") {
-    throw new Error(
-      "Direct video upload requires Cloudinary env vars. Please paste an MP4 video link instead."
-    );
-  }
-
-  return compressImageToDataUrl(file);
+  return data.url;
 }
 
 export default function AdminOnlineStorePage() {

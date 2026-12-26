@@ -9,7 +9,7 @@ import { Footer } from "@/src/components/layout/Footer";
  */
 export function StorefrontFooterGate() {
   const pathname = usePathname();
-  if (pathname?.startsWith("/admin")) {
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/checkout")) {
     return null;
   }
   return <Footer />;

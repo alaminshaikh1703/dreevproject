@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import {
   AnimatePresence,
   animate,
@@ -26,7 +27,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { formatPrice, STORE_CONFIG } from "@/src/config/store";
+import { formatPrice } from "@/src/config/store";
 
 export interface CartItem {
   key: string;
@@ -97,34 +98,13 @@ interface CartContextValue {
   }) => void;
   updateQuantity: (key: string, delta: number) => void;
   removeItem: (key: string) => void;
+  clearCart: () => void;
   toggleWishlist: (productId: string) => void;
   isWishlisted: (productId: string) => boolean;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
-
-const INITIAL_CART_ITEMS: CartItem[] = [
-  {
-    key: "adidas-handball-spezial-suede::42::Core Black / Gum",
-    name: "Adidas Handball Spezial Suede",
-    size: "42",
-    price: 4490,
-    colorName: "Core Black / Gum",
-    image:
-      "https://images.unsplash.com/photo-1608231387042-66d1773070a5?auto=format&fit=crop&w=400&q=80",
-    quantity: 1,
-  },
-  {
-    key: "dreevv-480gsm-boxy-hoodie::L::Charcoal Gray",
-    name: "Dreevv 480GSM Heavyweight Boxy Hoodie",
-    size: "L",
-    price: 2890,
-    colorName: "Charcoal Gray",
-    image:
-      "https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=400&q=80",
-    quantity: 1,
-  },
-];
+const CART_STORAGE_KEY = "dreevv_storefront_cart_v2";
 
 function CartDrawerSheet({
   items,
@@ -135,7 +115,6 @@ function CartDrawerSheet({
   onClose,
   onUpdateQty,
   onRemove,
-  onClearCart,
 }: {
   items: CartItem[];
   subtotal: number;
@@ -145,18 +124,9 @@ function CartDrawerSheet({
   onClose: () => void;
   onUpdateQty: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
-  onClearCart: () => void;
 }) {
+  const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
-  const [orderNumber, setOrderNumber] = useState<string | null>(null);
-  const [deliveryZone, setDeliveryZone] = useState<"inside" | "outside">(
-    "inside"
-  );
-  const deliveryFee =
-    deliveryZone === "inside"
-      ? STORE_CONFIG.delivery.insideKhulnaFee
-      : STORE_CONFIG.delivery.outsideKhulnaFee;
-  const totalWithDelivery = finalTotal + deliveryFee;
 
   const dragX = useMotionValue(0);
   const backdropOpacity = useTransform(dragX, [0, 360], [1, 0]);
@@ -196,12 +166,8 @@ function CartDrawerSheet({
   const handlePlaceOrder = () => {
     if (isPlacingOrder) return;
     setIsPlacingOrder(true);
-    window.setTimeout(() => {
-      const randomCode = Math.floor(1000 + Math.random() * 9000);
-      setOrderNumber(`DV-${randomCode}`);
-      setIsPlacingOrder(false);
-      onClearCart();
-    }, 320);
+    onClose();
+    router.push("/checkout");
   };
 
   return (
@@ -261,66 +227,7 @@ function CartDrawerSheet({
         {/* Body */}
         <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5">
           <AnimatePresence mode="wait">
-            {orderNumber ? (
-              <motion.div
-                key="order-confirmed"
-                initial={{ opacity: 0, scale: 0.95, y: 12 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-                className="flex h-full flex-col items-center justify-center py-12 text-center"
-              >
-                <motion.div
-                  initial={{ scale: 0.6 }}
-                  animate={{ scale: 1 }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 420,
-                    damping: 22,
-                  }}
-                  className="flex h-16 w-16 items-center justify-center rounded-full bg-[#111111] text-white"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-7 w-7"
-                  >
-                    <motion.path
-                      d="M5 13l4 4L19 7"
-                      initial={{ pathLength: 0 }}
-                      animate={{ pathLength: 1 }}
-                      transition={{ duration: 0.42, delay: 0.12, ease: "easeOut" }}
-                    />
-                  </svg>
-                </motion.div>
-
-                <p className="mt-5 font-mono text-[11px] font-semibold tracking-[0.18em] text-[#666666] uppercase">
-                  ORDER CONFIRMED · #{orderNumber}
-                </p>
-                <h3 className="mt-2 font-display text-2xl font-black tracking-tight text-[#111111] uppercase">
-                  Thank You for Your Order
-                </h3>
-                <p className="mt-2 max-w-[30ch] font-sans text-sm leading-relaxed text-[#555555]">
-                  Your DREEVV pieces are queued for 3-point QC inspection and
-                  express dispatch.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOrderNumber(null);
-                    onClose();
-                  }}
-                  className="mt-7 inline-flex h-12 items-center justify-center rounded-md bg-[#111111] px-7 font-sans text-sm font-semibold text-white transition-transform duration-150 hover:bg-black/90 active:scale-[0.97]"
-                >
-                  Continue Shopping
-                </button>
-              </motion.div>
-            ) : items.length === 0 ? (
+            {items.length === 0 ? (
               <motion.div
                 key="empty-bag"
                 initial={{ opacity: 0 }}
@@ -420,45 +327,8 @@ function CartDrawerSheet({
         </div>
 
         {/* Footer Checkout Action */}
-        {!orderNumber && items.length > 0 && (
+        {items.length > 0 && (
           <div className="border-t border-[#E5E5E5] bg-[#FAFAFA] px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
-            {/* Delivery Zone Selector: Inside Khulna / Outside Khulna */}
-            <div className="mb-3">
-              <p className="mb-1.5 font-sans text-[11px] font-semibold tracking-[0.06em] text-[#555555] uppercase">
-                Delivery from Khulna
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDeliveryZone("inside")}
-                  className={`flex items-center justify-between border px-3 py-2 font-sans text-xs font-medium transition-colors ${
-                    deliveryZone === "inside"
-                      ? "border-[#111111] bg-[#111111] text-white"
-                      : "border-[#E5E5E5] bg-white text-[#111111] hover:border-[#111111]"
-                  }`}
-                >
-                  <span>Inside Khulna</span>
-                  <span className="font-mono text-[11px] tabular-nums">
-                    {formatPrice(STORE_CONFIG.delivery.insideKhulnaFee)}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeliveryZone("outside")}
-                  className={`flex items-center justify-between border px-3 py-2 font-sans text-xs font-medium transition-colors ${
-                    deliveryZone === "outside"
-                      ? "border-[#111111] bg-[#111111] text-white"
-                      : "border-[#E5E5E5] bg-white text-[#111111] hover:border-[#111111]"
-                  }`}
-                >
-                  <span>Outside Khulna</span>
-                  <span className="font-mono text-[11px] tabular-nums">
-                    {formatPrice(STORE_CONFIG.delivery.outsideKhulnaFee)}
-                  </span>
-                </button>
-              </div>
-            </div>
-
             <div className="mb-3 space-y-1.5">
               <div className="flex items-baseline justify-between">
                 <span className="font-sans text-sm text-[#555555]">
@@ -466,19 +336,6 @@ function CartDrawerSheet({
                 </span>
                 <span className="font-mono text-sm font-semibold text-[#111111] tabular-nums">
                   {formatPrice(subtotal)}
-                </span>
-              </div>
-
-              <div className="flex items-baseline justify-between">
-                <span className="font-sans text-xs text-[#555555]">
-                  Delivery (
-                  {deliveryZone === "inside"
-                    ? "Inside Khulna"
-                    : "Outside Khulna"}
-                  )
-                </span>
-                <span className="font-mono text-xs font-semibold text-[#111111] tabular-nums">
-                  {formatPrice(deliveryFee)}
                 </span>
               </div>
 
@@ -501,9 +358,12 @@ function CartDrawerSheet({
                   Total
                 </span>
                 <span className="font-mono text-lg font-bold text-[#111111] tabular-nums">
-                  {formatPrice(totalWithDelivery)}
+                  {formatPrice(finalTotal)}
                 </span>
               </div>
+              <p className="font-sans text-[11px] text-[#6B7280]">
+                Shipping &amp; coupon calculated at checkout.
+              </p>
             </div>
 
             {bundleDiscountAmount > 0 && (
@@ -552,12 +412,42 @@ function CartDrawerSheet({
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const prefersReducedMotion = useReducedMotion();
-  const [items, setItems] = useState<CartItem[]>(INITIAL_CART_ITEMS);
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [hydrated, setHydrated] = useState(false);
   const [bundles, setBundles] = useState<CartLookBundle[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [toast, setToast] = useState<ToastNotification | null>(null);
   const timerRef = useRef<number | null>(null);
+
+  // Hydrate storefront cart from localStorage so /checkout keeps items across navigations & refreshes
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setItems(parsed);
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      } finally {
+        setHydrated(true);
+      }
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [items, hydrated]);
 
   const cartCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = items.reduce(
@@ -774,6 +664,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         addBundleToCart,
         updateQuantity,
         removeItem,
+        clearCart,
         toggleWishlist,
         isWishlisted,
       }}
@@ -792,7 +683,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
             onClose={closeCart}
             onUpdateQty={updateQuantity}
             onRemove={removeItem}
-            onClearCart={clearCart}
           />
         )}
       </AnimatePresence>
@@ -849,7 +739,7 @@ export function useCart() {
   if (!ctx) {
     return {
       items: [] as CartItem[],
-      cartCount: 2,
+      cartCount: 0,
       subtotal: 0,
       bundleDiscountAmount: 0,
       finalTotal: 0,
@@ -862,6 +752,7 @@ export function useCart() {
       addBundleToCart: () => {},
       updateQuantity: () => {},
       removeItem: () => {},
+      clearCart: () => {},
       toggleWishlist: () => {},
       isWishlisted: () => false,
     };

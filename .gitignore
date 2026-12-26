@@ -33,6 +33,15 @@ Thumbs.db
 *.psd
 *.mov
 
+# Keep large local videos and admin-uploaded media out of Git (manage via Admin Panel / hosting storage)
+/uploads/*
+!/uploads/.gitkeep
+/public/videos/*
+!/public/videos/.gitkeep
+/public/images/uploads/*
+!/public/images/uploads/.gitkeep
+/public/uploads/*
+
 # debug
 npm-debug.log*
 yarn-debug.log*

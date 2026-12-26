@@ -62,7 +62,7 @@ export function NewArrivals({ liveProducts }: { liveProducts?: Product[] } = {})
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-10 flex flex-wrap items-end justify-between gap-6 border-b-2 border-[#E11D2E]/15 pb-6 md:mb-12"
+          className="mb-10 flex flex-nowrap items-center justify-between gap-3 border-b-2 border-[#E11D2E]/15 pb-6 sm:gap-6 md:mb-12"
         >
           <EditorialHeading
             id="new-arrivals-heading"
@@ -70,15 +70,16 @@ export function NewArrivals({ liveProducts }: { liveProducts?: Product[] } = {})
             line1="FRESH DROPS"
             line2="NEW ARRIVALS"
             sticker="Just landed"
+            className="min-w-0"
           />
 
           <Link
             href="/shop"
-            className="group inline-flex items-center gap-2 rounded-full border-2 border-[#E11D2E] bg-[#FFFFFF] px-6 py-2.5 font-display text-lg font-extrabold tracking-[0.06em] text-[#E11D2E] uppercase transition-all duration-200 hover:bg-[#E11D2E] hover:text-white active:scale-95"
+            className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#E11D2E] bg-[#FFFFFF] px-3.5 py-1.5 font-display text-sm font-extrabold tracking-[0.06em] whitespace-nowrap text-[#E11D2E] uppercase transition-all duration-200 hover:bg-[#E11D2E] hover:text-white active:scale-95 sm:gap-2 sm:px-6 sm:py-2.5 sm:text-lg"
           >
             <span>SHOP ALL</span>
             <ArrowRight
-              className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+              className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1 sm:h-4 sm:w-4"
               strokeWidth={2.2}
             />
           </Link>
@@ -101,6 +102,20 @@ export function NewArrivals({ liveProducts }: { liveProducts?: Product[] } = {})
               <ProductCard product={product} />
             </motion.div>
           ))}
+        </div>
+
+        {/* Centered Bottom Explore All CTA */}
+        <div className="mt-12 flex justify-center md:mt-16">
+          <Link
+            href="/shop"
+            className="group inline-flex items-center gap-3 rounded-full border border-neutral-200 bg-white px-8 py-3.5 font-sans text-xs font-semibold tracking-[0.16em] text-[#111111] uppercase shadow-[0_8px_24px_-6px_rgba(0,0,0,0.08)] transition-all duration-200 hover:border-[#E11D2E] hover:bg-[#E11D2E] hover:text-white hover:shadow-[0_12px_28px_-6px_rgba(225,29,46,0.38)] active:scale-[0.98]"
+          >
+            <span>EXPLORE ALL</span>
+            <ArrowRight
+              className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+              strokeWidth={2}
+            />
+          </Link>
         </div>
       </div>
     </section>

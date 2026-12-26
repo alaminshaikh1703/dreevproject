@@ -95,7 +95,11 @@ export function proxy(request: NextRequest) {
         return redirectRes;
       }
 
-      if (!isAdminPath && !PUBLIC_WELL_KNOWN_PATHS.has(lower)) {
+      if (
+        !isAdminPath &&
+        !lower.startsWith("/api/media/") &&
+        !PUBLIC_WELL_KNOWN_PATHS.has(lower)
+      ) {
         return new NextResponse(null, {
           status: 404,
           headers: { "X-Robots-Tag": NOINDEX_HEADER_VALUE },

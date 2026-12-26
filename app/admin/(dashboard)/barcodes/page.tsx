@@ -18,7 +18,6 @@ import {
   printStickersInIframe,
   type PrinterMode,
 } from "@/src/lib/printStickers";
-import { useAdminLang } from "@/src/components/admin/AdminLangProvider";
 
 interface SerialUnit {
   id: string;
@@ -88,7 +87,6 @@ function toPrintableSticker(
 }
 
 export default function AdminBarcodesPage() {
-  const { t } = useAdminLang();
   const [products, setProducts] = useState<BarcodeProduct[]>([]);
   const [summary, setSummary] = useState<BackfillSummary>({
     totalAvailableUnits: 0,
@@ -431,7 +429,7 @@ export default function AdminBarcodesPage() {
                     : "text-[#6B7280] hover:text-[#111111]"
                 }`}
               >
-                {t("bcShowPrice")}
+                {"Show Price"}
               </button>
               <button
                 type="button"
@@ -442,7 +440,7 @@ export default function AdminBarcodesPage() {
                     : "text-[#6B7280] hover:text-[#111111]"
                 }`}
               >
-                {t("bcHidePrice")}
+                {"Hide Price"}
               </button>
             </div>
           </div>
@@ -464,7 +462,7 @@ export default function AdminBarcodesPage() {
                     : "text-[#6B7280] hover:text-[#111111]"
                 }`}
               >
-                {t("bcNotPrinted")}
+                {"Not Printed"}
               </button>
               <button
                 type="button"
@@ -475,7 +473,7 @@ export default function AdminBarcodesPage() {
                     : "text-[#6B7280] hover:text-[#111111]"
                 }`}
               >
-                {t("bcAllStock")}
+                {"All Stock"}
               </button>
             </div>
           </div>
@@ -511,7 +509,7 @@ export default function AdminBarcodesPage() {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-sans text-[14px] font-semibold text-[#111111]">
-                {t("bcPickProducts")}
+                {"Step 2: Pick Products to Print"}
               </h2>
               <p className="font-sans text-[11px] text-[#6B7280]">
                 {summary.totalUnprintedUnits} new unprinted ·{" "}

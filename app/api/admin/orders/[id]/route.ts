@@ -1,13 +1,84 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/src/lib/prisma";
 import { getAdminSession } from "@/src/lib/adminAuth";
+import { verifySameOrigin } from "@/src/lib/verifySameOrigin";
 import { revalidateStorefront } from "@/src/lib/revalidateStorefront";
 import { getSafeErrorMessage } from "@/src/lib/safeApiError";
 
-export async function DELETE(
-  _request: Request,
+const updateOrderStatusSchema = z.object({
+  status: z.enum([
+    "PENDING",
+    "CONFIRMED",
+    "PACKED",
+    "SHIPPED",
+    "DELIVERED",
+    "RETURNED",
+    "CANCELLED",
+  ]),
+});
+
+export async function PATCH(
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const csrfError = verifySameOrigin(request);
+  if (csrfError) return csrfError;
+
+  const session = await getAdminSession();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+
+  try {
+    const body = await request.json();
+    const parsed = updateOrderStatusSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid order status" },
+        { status: 400 }
+      );
+    }
+
+    const existing = await prisma.order.findUnique({
+      where: { id },
+      select: { id: true, invoiceNo: true, total: true, paidAmount: true, paymentMethod: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+
+    const nextStatus = parsed.data.status;
+    const markOnlinePaid =
+      nextStatus === "DELIVERED" && existing.paidAmount === 0;
+
+    const updated = await prisma.order.update({
+      where: { id },
+      data: {
+        status: nextStatus,
+        ...(markOnlinePaid ? { paidAmount: existing.total } : {}),
+      },
+      select: { id: true, invoiceNo: true, status: true, paidAmount: true },
+    });
+
+    revalidateStorefront();
+    return NextResponse.json({ ok: true, order: updated });
+  } catch (err) {
+    console.error("[api/admin/orders PATCH]", err);
+    const message = getSafeErrorMessage(err, "Failed to update order status");
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const csrfError = verifySameOrigin(request);
+  if (csrfError) return csrfError;
+
   const session = await getAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

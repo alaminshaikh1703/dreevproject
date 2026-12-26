@@ -139,9 +139,6 @@ export function AdminLookbookManager({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const cloudinaryCloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-  const cloudinaryPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-
   const populateEditor = useCallback((look: AdminLookRecord) => {
     setEditingLookId(look.id);
     setTitle(look.title);
@@ -254,19 +251,16 @@ export function AdminLookbookManager({
     setError(null);
     setUploadingPhoto(true);
     try {
-      if (cloudinaryCloud && cloudinaryPreset) {
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("upload_preset", cloudinaryPreset);
-        const res = await fetch(
-          `https://api.cloudinary.com/v1_1/${cloudinaryCloud}/image/upload`,
-          { method: "POST", body: fd }
-        );
-        const data = await res.json();
-        if (res.ok && data.secure_url) {
-          setModelImage(data.secure_url);
-          return;
-        }
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.url) {
+        setModelImage(data.url);
+        return;
       }
       const compressed = await compressAvatarPhoto(file);
       setModelImage(compressed);

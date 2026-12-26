@@ -646,9 +646,9 @@ export function ProductDetail({
 
   return (
     <div className="w-full overflow-x-clip bg-[#FFFFFF] pb-24 text-[#0A0A0A]">
-      <div className="mx-auto w-full max-w-[1680px] px-0 sm:px-6 md:px-10 lg:pt-6">
+      <div className="mx-auto w-full max-w-[1360px] px-0 sm:px-6 md:px-10 lg:pt-6">
         {/* Main Editorial Split Layout */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-12">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-10">
           {/* LEFT COLUMN: Editorial Multi-Angle Gallery */}
           <div className="lg:col-span-7">
             {/* Mobile Full-Bleed Swipe Carousel (< lg) */}
@@ -669,7 +669,7 @@ export function ProductDetail({
                 {images.map((src, idx) => (
                   <div
                     key={`${src}-${idx}`}
-                    className="relative aspect-[3/4] w-full shrink-0 snap-center bg-[#F6F6F6] p-2"
+                    className="relative aspect-[482/721] max-h-[76dvh] w-full shrink-0 snap-center bg-[#F6F6F6] p-2"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -693,8 +693,8 @@ export function ProductDetail({
               )}
             </div>
 
-            {/* Desktop Primary Canvas + Thumbnail Rail (lg+) */}
-            <div className="hidden gap-3 lg:flex">
+            {/* Desktop Primary Canvas (482×721 Portrait) + Thumbnail Rail (lg+) */}
+            <div className="hidden justify-center gap-3 lg:flex">
               {images.length > 1 && (
                 <div className="flex w-20 shrink-0 flex-col gap-2.5">
                   {images.map((src, idx) => {
@@ -705,7 +705,7 @@ export function ProductDetail({
                         type="button"
                         onClick={() => setActiveImageIdx(idx)}
                         aria-label={`View angle ${idx + 1}`}
-                        className={`relative aspect-[3/4] w-full overflow-hidden border bg-[#F5F5F5] transition-colors ${
+                        className={`relative aspect-[482/721] w-full overflow-hidden border bg-[#F5F5F5] transition-colors ${
                           isActive
                             ? "border-[#0A0A0A] opacity-100"
                             : "border-transparent opacity-60 hover:opacity-100"
@@ -725,7 +725,7 @@ export function ProductDetail({
                 </div>
               )}
 
-              <div className="group relative aspect-[3/4] flex-1 overflow-hidden bg-[#F6F6F6]">
+              <div className="group relative aspect-[482/721] w-[482px] max-w-full shrink-0 overflow-hidden bg-[#F6F6F6] lg:h-[721px]">
                 {statusPill && (
                   <span
                     className={`pointer-events-none absolute top-4 left-4 z-20 px-2.5 py-1 font-sans text-[10px] font-semibold tracking-[0.08em] uppercase ${statusPill.className}`}
@@ -1029,7 +1029,7 @@ export function ProductDetail({
                         ? { scale: [0.72, 1.28, 0.94, 1] }
                         : { scale: 1 }
                     }
-                    transition={{ type: "spring", stiffness: 500, damping: 16 }}
+                    transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
                     className="flex items-center justify-center"
                   >
                     <Heart
