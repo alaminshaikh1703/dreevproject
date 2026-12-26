@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { StorefrontShell } from "@/src/components/home/StorefrontShell";
 import { ShopByCategory } from "@/src/components/home/ShopByCategory";
 import { NewArrivals } from "@/src/components/home/NewArrivals";
@@ -60,6 +61,7 @@ function getHomepageLogos(): string[] {
 }
 
 async function LiveHomeContent({ logos }: { logos: string[] }) {
+  await connection();
   const [liveSettings, liveProducts, liveLooks] = await Promise.all([
     getLiveStorefrontSettings(),
     getLiveCatalogProducts(),

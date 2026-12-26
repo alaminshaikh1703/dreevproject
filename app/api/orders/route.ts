@@ -299,38 +299,113 @@ export async function POST(request: Request) {
       .filter(Boolean)
       .join(" | ");
 
-    // Online orders always start as PENDING with paidAmount: 0 until admin verifies payment/delivery
-    await prisma.order.create({
-      data: {
-        invoiceNo,
-        channel: "ONLINE",
-        status: "PENDING",
-        customerName: data.customerName,
-        customerPhone: data.customerPhone,
-        subtotal,
-        discountType: appliedDiscountType,
-        discountValue: appliedDiscountValue,
-        discountAmount,
-        vatAmount: 0,
-        total,
-        paidAmount: 0,
-        changeAmount: 0,
-        paymentMethod: data.paymentMethod,
-        note: shippingSummary,
-        items: {
-          create: resolvedItems.map((i) => ({
-            variantId: i.variantId,
-            productName: i.productName,
-            variantLabel: i.variantLabel,
-            barcode: i.barcode,
-            quantity: i.quantity,
-            unitCost: i.unitCost,
-            unitPrice: i.unitPrice,
-            lineTotal: i.lineTotal,
-          })),
-        },
+    // Online orders always start as PENDING with paidAmount: 0 until admin verifies payment/delivery.
+    // Atomically deduct ProductVariant stock, reserve serialized ProductUnits, and log InventoryLog.
+    const now = new Date();
+    await prisma.$transaction(
+      async (tx) => {
+        const createdOrder = await tx.order.create({
+          data: {
+            invoiceNo,
+            channel: "ONLINE",
+            status: "PENDING",
+            customerName: data.customerName,
+            customerPhone: data.customerPhone,
+            subtotal,
+            discountType: appliedDiscountType,
+            discountValue: appliedDiscountValue,
+            discountAmount,
+            vatAmount: 0,
+            total,
+            paidAmount: 0,
+            changeAmount: 0,
+            paymentMethod: data.paymentMethod,
+            note: shippingSummary,
+          },
+          select: { id: true },
+        });
+
+        for (const item of resolvedItems) {
+          // 1. Atomic stock deduction (prevents overselling across POS & Website)
+          const dec = await tx.productVariant.updateMany({
+            where: {
+              id: item.variantId,
+              stock: { gte: item.quantity },
+            },
+            data: { stock: { decrement: item.quantity } },
+          });
+          if (dec.count !== 1) {
+            throw new Error(
+              `Insufficient stock for ${item.productName} (${item.variantLabel}).`
+            );
+          }
+
+          // 2. Claim oldest AVAILABLE serialized ProductUnits (if minted for this variant)
+          const availableUnits = await tx.productUnit.findMany({
+            where: { variantId: item.variantId, status: "AVAILABLE" },
+            orderBy: [{ serialNumber: "asc" }, { createdAt: "asc" }],
+            take: item.quantity,
+            select: { id: true, barcode: true },
+          });
+
+          if (availableUnits.length > 0) {
+            const claimed = await tx.productUnit.updateMany({
+              where: {
+                id: { in: availableUnits.map((u) => u.id) },
+                status: "AVAILABLE",
+              },
+              data: { status: "SOLD", soldAt: now },
+            });
+            if (claimed.count !== availableUnits.length) {
+              throw new Error(
+                `Concurrent stock update on ${item.productName}. Please try again.`
+              );
+            }
+          }
+
+          const unitBarcodes = availableUnits.map((u) => u.barcode);
+
+          // 3. Create OrderItem linked to claimed serial barcodes
+          const createdItem = await tx.orderItem.create({
+            data: {
+              orderId: createdOrder.id,
+              variantId: item.variantId,
+              productName: item.productName,
+              variantLabel: item.variantLabel,
+              barcode: unitBarcodes[0] ?? item.barcode,
+              unitBarcodes,
+              quantity: item.quantity,
+              unitCost: item.unitCost,
+              unitPrice: item.unitPrice,
+              lineTotal: item.lineTotal,
+            },
+            select: { id: true },
+          });
+
+          if (availableUnits.length > 0) {
+            await tx.productUnit.updateMany({
+              where: { id: { in: availableUnits.map((u) => u.id) } },
+              data: { orderId: createdOrder.id, orderItemId: createdItem.id },
+            });
+          }
+
+          // 4. Write audit log entry
+          await tx.inventoryLog.create({
+            data: {
+              variantId: item.variantId,
+              change: -item.quantity,
+              reason: "ONLINE_ORDER",
+              referenceId: invoiceNo,
+              note:
+                unitBarcodes.length > 0
+                  ? `Online order ${invoiceNo} (${unitBarcodes.join(", ")})`
+                  : `Online order ${invoiceNo}`,
+            },
+          });
+        }
       },
-    });
+      { maxWait: 10000, timeout: 20000 }
+    );
 
     revalidateStorefront();
 

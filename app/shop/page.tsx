@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Navbar } from "@/src/components/layout/Navbar";
 import { ShopCatalogView } from "@/src/components/catalog/ShopCatalogView";
 import { getLiveCatalogProducts } from "@/src/lib/storefront";
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 async function LiveShopAllContent() {
+  await connection();
   const liveProducts = await getLiveCatalogProducts();
   return <ShopCatalogView category={null} initialProducts={liveProducts} />;
 }

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Navbar } from "@/src/components/layout/Navbar";
 import { ShopCatalogView } from "@/src/components/catalog/ShopCatalogView";
 import { STORE_CONFIG, getCategoryBySlug } from "@/src/config/store";
@@ -98,6 +99,7 @@ async function ShopCategoryContent({
 }: {
   params: Promise<{ category: string }>;
 }) {
+  await connection();
   const [{ category }, liveProducts] = await Promise.all([
     params,
     getLiveCatalogProducts(),

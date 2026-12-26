@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Navbar } from "@/src/components/layout/Navbar";
 import { ProductDetail } from "@/src/components/catalog/ProductDetail";
 import { getAllCatalogSlugs } from "@/src/lib/catalog";
@@ -75,6 +76,7 @@ async function ProductDetailContent({
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ color?: string }>;
 }) {
+  await connection();
   const [{ slug }, { color }] = await Promise.all([params, searchParams]);
   const [product, allProducts] = await Promise.all([
     getLiveProductBySlug(slug),

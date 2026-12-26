@@ -42,26 +42,96 @@ export async function PATCH(
       );
     }
 
-    const existing = await prisma.order.findUnique({
-      where: { id },
-      select: { id: true, invoiceNo: true, total: true, paidAmount: true, paymentMethod: true },
-    });
-    if (!existing) {
+    const nextStatus = parsed.data.status;
+
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.order.findUnique({
+          where: { id },
+          include: { items: true },
+        });
+        if (!existing) return null;
+
+        // If transitioning into CANCELLED, automatically return all unreturned stock & serial units
+        if (
+          nextStatus === "CANCELLED" &&
+          existing.status !== "CANCELLED" &&
+          existing.status !== "RETURNED"
+        ) {
+          for (const item of existing.items) {
+            const qtyToRestore = Math.max(0, item.quantity - item.returnedQty);
+            if (qtyToRestore <= 0) continue;
+
+            const soldUnits = await tx.productUnit.findMany({
+              where: {
+                variantId: item.variantId,
+                status: "SOLD",
+                OR: [{ orderItemId: item.id }, { orderId: existing.id }],
+              },
+              orderBy: { serialNumber: "desc" },
+              take: qtyToRestore,
+              select: { id: true, barcode: true },
+            });
+
+            if (soldUnits.length > 0) {
+              await tx.productUnit.updateMany({
+                where: {
+                  id: { in: soldUnits.map((u) => u.id) },
+                  status: "SOLD",
+                },
+                data: {
+                  status: "AVAILABLE",
+                  orderId: null,
+                  orderItemId: null,
+                  soldAt: null,
+                },
+              });
+            }
+
+            await tx.orderItem.update({
+              where: { id: item.id },
+              data: { returnedQty: item.quantity },
+            });
+
+            await tx.productVariant.update({
+              where: { id: item.variantId },
+              data: { stock: { increment: qtyToRestore } },
+            });
+
+            await tx.inventoryLog.create({
+              data: {
+                variantId: item.variantId,
+                change: qtyToRestore,
+                reason: "RETURN",
+                referenceId: existing.invoiceNo,
+                note:
+                  soldUnits.length > 0
+                    ? `Order cancelled ${existing.invoiceNo} — restored (${soldUnits.map((u) => u.barcode).join(", ")})`
+                    : `Order cancelled ${existing.invoiceNo} — stock restored`,
+                adminUserId: session.sub,
+              },
+            });
+          }
+        }
+
+        const markOnlinePaid =
+          nextStatus === "DELIVERED" && existing.paidAmount === 0;
+
+        return tx.order.update({
+          where: { id },
+          data: {
+            status: nextStatus,
+            ...(markOnlinePaid ? { paidAmount: existing.total } : {}),
+          },
+          select: { id: true, invoiceNo: true, status: true, paidAmount: true },
+        });
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
+
+    if (!updated) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
-
-    const nextStatus = parsed.data.status;
-    const markOnlinePaid =
-      nextStatus === "DELIVERED" && existing.paidAmount === 0;
-
-    const updated = await prisma.order.update({
-      where: { id },
-      data: {
-        status: nextStatus,
-        ...(markOnlinePaid ? { paidAmount: existing.total } : {}),
-      },
-      select: { id: true, invoiceNo: true, status: true, paidAmount: true },
-    });
 
     revalidateStorefront();
     return NextResponse.json({ ok: true, order: updated });

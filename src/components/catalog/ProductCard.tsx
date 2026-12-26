@@ -7,7 +7,7 @@ import { Heart } from "lucide-react";
 import { formatPrice } from "@/src/config/store";
 import type { Product } from "@/src/data/products";
 import { useCart } from "@/src/context/CartContext";
-import { hasVisibleColorSwatches } from "@/src/lib/catalog";
+import { hasVisibleColorSwatches, isProductInStock } from "@/src/lib/catalog";
 
 interface ProductCardProps {
   product: Product;
@@ -59,8 +59,9 @@ export function ProductCard({ product }: ProductCardProps) {
     selectedThumbIdx === 0 &&
     secondAngleImg !== primaryImg;
 
+  const inStock = isProductInStock(product);
   const wishlisted = isWishlisted(product.id);
-  const microTag = product.badge ?? "New";
+  const microTag = !inStock ? "Sold Out" : (product.badge ?? "New");
 
   const handleWishlistClick = (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -150,6 +151,8 @@ export function ProductCard({ product }: ProductCardProps) {
           loading="lazy"
           decoding="async"
           className={`h-full w-full object-cover object-center ${
+            !inStock ? "opacity-60 grayscale" : ""
+          } ${
             secondAngleImg && secondAngleImg !== primaryImg
               ? `transition-opacity duration-200 ease-out ${
                   showSecondAngle ? "opacity-0" : "opacity-100"
@@ -233,7 +236,11 @@ export function ProductCard({ product }: ProductCardProps) {
         </p>
 
         {/* 4. Subtle Clean Sans Micro-Tag */}
-        <p className="mt-1 font-sans text-[10px] font-semibold tracking-[0.08em] text-[#E11D2E] uppercase">
+        <p
+          className={`mt-1 font-sans text-[10px] font-semibold tracking-[0.08em] uppercase ${
+            inStock ? "text-[#E11D2E]" : "text-[#737373]"
+          }`}
+        >
           {microTag}
         </p>
       </div>

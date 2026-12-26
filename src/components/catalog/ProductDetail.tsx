@@ -369,18 +369,40 @@ export function ProductDetail({
   initialColorName,
 }: ProductDetailProps) {
   const prefersReducedMotion = useReducedMotion();
-  const { addToCart, openCart, isWishlisted, toggleWishlist } = useCart();
+  const {
+    items: cartItems,
+    addToCart,
+    openCart,
+    isWishlisted,
+    toggleWishlist,
+  } = useCart();
 
   const productWithStock = product as Product & {
+    sizeStock?: Record<string, number>;
     colorSizeVariants?: Record<
       string,
       { size: string; stock: number; variantId?: string; price?: number }[]
     >;
   };
 
+  const [liveStockOverride, setLiveStockOverride] = useState<{
+    sizeStock?: Record<string, number>;
+    colorSizeVariants?: Record<
+      string,
+      { size: string; stock: number; variantId?: string; price?: number }[]
+    >;
+  } | null>(null);
+  const [stockLimitError, setStockLimitError] = useState<string | null>(null);
+  const lastStockSyncRef = useRef<number>(0);
+
+  const effectiveColorSizeVariants =
+    liveStockOverride?.colorSizeVariants ?? productWithStock.colorSizeVariants;
+  const effectiveSizeStock =
+    liveStockOverride?.sizeStock ?? productWithStock.sizeStock;
+
   const getStockMapForColor = (colorName?: string): Record<string, number> => {
     const map: Record<string, number> = {};
-    const perColorMap = productWithStock.colorSizeVariants;
+    const perColorMap = effectiveColorSizeVariants;
     if (perColorMap && colorName) {
       const colorEntries = perColorMap[colorName] ?? [];
       const bySize = new Map(
@@ -388,6 +410,12 @@ export function ProductDetail({
       );
       for (const sz of product.sizes) {
         map[sz] = bySize.get(sz) ?? 0;
+      }
+      return map;
+    }
+    if (effectiveSizeStock) {
+      for (const sz of product.sizes) {
+        map[sz] = effectiveSizeStock[sz] ?? 0;
       }
       return map;
     }
@@ -440,7 +468,7 @@ export function ProductDetail({
 
   const sizeStockMap = useMemo(() => {
     const map: Record<string, number> = {};
-    const perColorMap = productWithStock.colorSizeVariants;
+    const perColorMap = effectiveColorSizeVariants;
     if (perColorMap && activeColor?.name) {
       const colorEntries = perColorMap[activeColor.name] ?? [];
       const bySize = new Map(
@@ -451,17 +479,83 @@ export function ProductDetail({
       }
       return map;
     }
+    if (effectiveSizeStock) {
+      for (const sz of product.sizes) {
+        map[sz] = effectiveSizeStock[sz] ?? 0;
+      }
+      return map;
+    }
     for (const sz of product.sizes) {
       map[sz] = getSizeStock(product, sz);
     }
     return map;
-  }, [product, productWithStock.colorSizeVariants, activeColor]);
+  }, [product, effectiveColorSizeVariants, effectiveSizeStock, activeColor]);
 
   const activeVariantInfo = useMemo(() => {
     if (!selectedSize || !activeColor?.name) return null;
-    const entries = productWithStock.colorSizeVariants?.[activeColor.name];
+    const entries = effectiveColorSizeVariants?.[activeColor.name];
     return entries?.find((e) => e.size === selectedSize) ?? null;
-  }, [productWithStock.colorSizeVariants, activeColor, selectedSize]);
+  }, [effectiveColorSizeVariants, activeColor, selectedSize]);
+
+  // Lightweight live stock sync on mount & tab focus (zero polling; keeps POS/offline sales in sync)
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchLiveStock = async (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastStockSyncRef.current < 15_000) return;
+      lastStockSyncRef.current = now;
+      try {
+        const res = await fetch(
+          `/api/products/${encodeURIComponent(product.slug)}/stock`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          sizeStock?: Record<string, number>;
+          colorSizeVariants?: Record<
+            string,
+            { size: string; stock: number; variantId?: string; price?: number }[]
+          >;
+        };
+        if (cancelled) return;
+        setLiveStockOverride({
+          sizeStock: data.sizeStock,
+          colorSizeVariants: data.colorSizeVariants,
+        });
+        // If the currently selected size just sold out, switch to the next in-stock size
+        const activeColorKey = activeColor?.name;
+        const freshMap: Record<string, number> = {};
+        if (data.colorSizeVariants && activeColorKey) {
+          const entries = data.colorSizeVariants[activeColorKey] ?? [];
+          for (const e of entries) {
+            freshMap[e.size] = e.stock;
+          }
+        } else if (data.sizeStock) {
+          Object.assign(freshMap, data.sizeStock);
+        }
+        setSelectedSize((prev) => {
+          if (prev && (freshMap[prev] ?? 0) > 0) return prev;
+          return product.sizes.find((sz) => (freshMap[sz] ?? 0) > 0) ?? null;
+        });
+      } catch {
+        // Ignore transient network errors; SSR stock remains shown
+      }
+    };
+
+    void fetchLiveStock(true);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void fetchLiveStock(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [product.slug, product.sizes, activeColor?.name]);
 
   const activePrice = activeVariantInfo?.price ?? product.price;
 
@@ -520,15 +614,32 @@ export function ProductDetail({
     setMobileSlideIdx(Math.max(0, Math.min(images.length - 1, idx)));
   };
 
+  const getCartQuantityForSelection = (size: string) => {
+    const key = `${product.name}::${size}::${activeColor?.name ?? ""}`;
+    return cartItems.find((item) => item.key === key)?.quantity ?? 0;
+  };
+
   const handleAddToBag = () => {
     if (isSoldOut) return;
     if (!selectedSize) {
       setSizeError(true);
+      setStockLimitError(null);
       setSizeShakeKey((k) => k + 1);
       sizeSectionRef.current?.scrollIntoView({
         behavior: "smooth",
         block: "center",
       });
+      return;
+    }
+
+    const available = sizeStockMap[selectedSize] ?? 0;
+    const inBag = getCartQuantityForSelection(selectedSize);
+    if (available <= 0 || inBag >= available) {
+      setStockLimitError(
+        available <= 0
+          ? "This size just sold out."
+          : `Only ${available} piece${available === 1 ? "" : "s"} in stock (already in your bag).`
+      );
       return;
     }
 
@@ -543,6 +654,7 @@ export function ProductDetail({
     });
 
     setSizeError(false);
+    setStockLimitError(null);
     setAddedFeedback(true);
     window.setTimeout(() => setAddedFeedback(false), 1600);
   };
@@ -551,6 +663,7 @@ export function ProductDetail({
     if (isSoldOut || buyFeedback) return;
     if (!selectedSize) {
       setSizeError(true);
+      setStockLimitError(null);
       setSizeShakeKey((k) => k + 1);
       sizeSectionRef.current?.scrollIntoView({
         behavior: "smooth",
@@ -559,17 +672,27 @@ export function ProductDetail({
       return;
     }
 
+    const available = sizeStockMap[selectedSize] ?? 0;
+    const inBag = getCartQuantityForSelection(selectedSize);
+    if (available <= 0) {
+      setStockLimitError("This size just sold out.");
+      return;
+    }
+
     setSizeError(false);
+    setStockLimitError(null);
     setBuyFeedback(true);
-    addToCart({
-      productId: product.id,
-      variantId: activeVariantInfo?.variantId,
-      name: product.name,
-      size: selectedSize,
-      price: activePrice,
-      colorName: activeColor?.name,
-      image: images[0],
-    });
+    if (inBag < available) {
+      addToCart({
+        productId: product.id,
+        variantId: activeVariantInfo?.variantId,
+        name: product.name,
+        size: selectedSize,
+        price: activePrice,
+        colorName: activeColor?.name,
+        image: images[0],
+      });
+    }
 
     window.setTimeout(() => {
       openCart();
@@ -847,13 +970,19 @@ export function ProductDetail({
                   <span className="font-sans text-[11.5px] font-semibold tracking-[0.08em] text-[#111111] uppercase">
                     SIZE
                   </span>
-                  {selectedSize &&
-                    selectedSizeStock > 0 &&
-                    selectedSizeStock <= 3 && (
-                      <span className="font-sans text-[11px] font-semibold tracking-[0.04em] text-[#E11D2E]">
-                        Only {selectedSizeStock} left
-                      </span>
-                    )}
+                  {isSoldOut ? (
+                    <span className="font-sans text-[11px] font-semibold tracking-[0.04em] text-[#737373]">
+                      Out of stock
+                    </span>
+                  ) : selectedSize && selectedSizeStock > 0 && selectedSizeStock <= 5 ? (
+                    <span className="font-sans text-[11px] font-semibold tracking-[0.04em] text-[#E11D2E]">
+                      Only {selectedSizeStock} left
+                    </span>
+                  ) : selectedSize && selectedSizeStock > 5 ? (
+                    <span className="font-sans text-[11px] font-medium tracking-[0.02em] text-[#15803D]">
+                      In stock ({selectedSizeStock} available)
+                    </span>
+                  ) : null}
                 </div>
 
                 <button
@@ -891,6 +1020,7 @@ export function ProductDetail({
                       onClick={() => {
                         setSelectedSize(size);
                         setSizeError(false);
+                        setStockLimitError(null);
                       }}
                       className={`relative h-11 cursor-pointer border font-sans text-[13px] font-medium tracking-wide uppercase transition-colors ${
                         outOfStock
@@ -912,6 +1042,15 @@ export function ProductDetail({
                   className="mt-2 font-sans text-[11.5px] font-semibold tracking-[0.04em] text-[#E11D2E]"
                 >
                   Select a size first
+                </p>
+              )}
+
+              {stockLimitError && (
+                <p
+                  role="alert"
+                  className="mt-2 font-sans text-[11.5px] font-semibold tracking-[0.03em] text-[#E11D2E]"
+                >
+                  {stockLimitError}
                 </p>
               )}
             </div>
