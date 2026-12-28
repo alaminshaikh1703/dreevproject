@@ -25,6 +25,8 @@ interface EditorialHeadingProps {
   completeAtBottom?: boolean;
   /** Renders line1 and line2 on a single horizontal baseline instead of stacked */
   singleLine?: boolean;
+  /** Uses a slightly smaller, tighter display scale so long single-line headings fit cleanly on mobile & desktop */
+  compact?: boolean;
   className?: string;
 }
 
@@ -89,6 +91,7 @@ export function EditorialHeading({
   align = "left",
   completeAtBottom = false,
   singleLine = false,
+  compact = false,
   className = "",
 }: EditorialHeadingProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -181,9 +184,9 @@ export function EditorialHeading({
     >
       {eyebrow && (
         <span
-          className={`mb-2 inline-flex items-center font-mono text-[11px] font-bold tracking-[0.2em] uppercase ${
-            isLight ? "text-[#E11D2E]" : "text-white/85"
-          }`}
+          className={`inline-flex items-center font-mono font-bold tracking-[0.2em] uppercase ${
+            compact ? "mb-1.5 text-[9.5px] sm:text-[11px]" : "mb-2 text-[11px]"
+          } ${isLight ? "text-[#E11D2E]" : "text-white/85"}`}
         >
           <span>{eyebrow}</span>
         </span>
@@ -195,16 +198,20 @@ export function EditorialHeading({
       >
         <h2
           id={id}
-          className={`cursor-default font-display text-[clamp(2.6rem,6.6vw,5.25rem)] leading-[0.88] font-black tracking-[-0.01em] uppercase select-none ${
+          className={`cursor-default font-display leading-[0.88] font-black tracking-[-0.01em] uppercase select-none ${
+            compact
+              ? "text-[clamp(1.35rem,5.1vw,3.6rem)]"
+              : "text-[clamp(2.6rem,6.6vw,5.25rem)]"
+          } ${
             singleLine
-              ? `flex flex-wrap items-baseline gap-x-[0.24em] ${
+              ? `flex ${compact ? "flex-nowrap whitespace-nowrap" : "flex-wrap"} items-baseline gap-x-[0.22em] ${
                   align === "center" ? "justify-center" : ""
                 }`
               : ""
           }`}
         >
           {/* LINE 1: Scroll-Synced Color Wave + Double-Line Offset Ghost on Hover */}
-          <span className={`relative ${singleLine ? "inline-block" : "block"}`}>
+          <span className={`relative ${singleLine ? "inline-block shrink-0" : "block"}`}>
             <motion.span
               aria-hidden="true"
               animate={
@@ -224,7 +231,11 @@ export function EditorialHeading({
               {line1}
             </motion.span>
 
-            <span className="relative flex flex-wrap gap-x-[0.22em] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/heading:-translate-y-0.5">
+            <span
+              className={`relative flex gap-x-[0.22em] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/heading:-translate-y-0.5 ${
+                compact && singleLine ? "flex-nowrap whitespace-nowrap" : "flex-wrap"
+              }`}
+            >
               {prefersReducedMotion ? (
                 <span className={isLight ? "text-[#0A0A0A]" : "text-white"}>
                   {line1}
@@ -253,10 +264,14 @@ export function EditorialHeading({
           {/* LINE 2: Architectural Two-Line Inline Scroll Wave -> Solid Fill Curtain Wipe on Hover */}
           <span
             className={`relative ${
-              singleLine ? "inline-block" : "mt-0.5 block"
+              singleLine ? "inline-block shrink-0" : "mt-0.5 block"
             }`}
           >
-            <span className="font-inline flex flex-wrap gap-x-[0.22em]">
+            <span
+              className={`font-inline flex gap-x-[0.22em] ${
+                compact && singleLine ? "flex-nowrap whitespace-nowrap" : "flex-wrap"
+              }`}
+            >
               {prefersReducedMotion ? (
                 <span className={isLight ? "text-[#E11D2E]" : "text-white"}>
                   {line2}

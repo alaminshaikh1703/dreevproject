@@ -106,6 +106,20 @@ export function ShopByCategory({
 
   const cards: BentoCardConfig[] = [
     {
+      id: "sneakers",
+      pill: "Sneakers",
+      pillVariant: "black",
+      title: "Elevate Your Rotation: Latest Limited Sneakers",
+      href: "/shop?category=sneakers",
+      image: bentoImages?.sneakers || DEFAULT_BENTO_IMAGES.sneakers,
+      alt: "DREEVV curated sneakers collection",
+      meta: `${sneakersCount} Products · Curated Floor`,
+      surfaceBg: "bg-[#18181B]",
+      gridClass:
+        "col-span-2 min-h-[240px] sm:min-h-[320px] lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:h-full lg:min-h-[642px] xl:min-h-[702px]",
+      isTall: true,
+    },
+    {
       id: "menClothing",
       pill: "Men's Clothing",
       pillVariant: "white",
@@ -116,21 +130,7 @@ export function ShopByCategory({
       meta: `${menClothingCount} Products · DREEVV`,
       surfaceBg: "bg-[#A6A8AB]",
       gridClass:
-        "lg:col-start-1 lg:row-start-1 min-h-[280px] sm:min-h-[300px] lg:h-full lg:min-h-[320px] xl:min-h-[350px]",
-    },
-    {
-      id: "sneakers",
-      pill: "Sneakers",
-      pillVariant: "white",
-      title: "Elevate Your Rotation: Latest Limited Sneakers",
-      href: "/shop?category=sneakers",
-      image: bentoImages?.sneakers || DEFAULT_BENTO_IMAGES.sneakers,
-      alt: "DREEVV curated sneakers collection",
-      meta: `${sneakersCount} Products · Curated Floor`,
-      surfaceBg: "bg-[#18181B]",
-      gridClass:
-        "sm:col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:row-span-2 min-h-[420px] lg:h-full lg:min-h-[642px] xl:min-h-[702px]",
-      isTall: true,
+        "min-h-[215px] sm:min-h-[290px] lg:col-start-1 lg:row-start-1 lg:h-full lg:min-h-[320px] xl:min-h-[350px]",
     },
     {
       id: "womenClothing",
@@ -143,7 +143,7 @@ export function ShopByCategory({
       meta: `${womenClothingCount} Products · DREEVV`,
       surfaceBg: "bg-[#CFC8BE]",
       gridClass:
-        "lg:col-start-3 lg:row-start-1 min-h-[280px] sm:min-h-[300px] lg:h-full lg:min-h-[320px] xl:min-h-[350px]",
+        "min-h-[215px] sm:min-h-[290px] lg:col-start-3 lg:row-start-1 lg:h-full lg:min-h-[320px] xl:min-h-[350px]",
     },
     {
       id: "accessories",
@@ -156,7 +156,7 @@ export function ShopByCategory({
       meta: `${accessoriesCount} Products · Studio Gear`,
       surfaceBg: "bg-[#DFC3A6]",
       gridClass:
-        "lg:col-start-1 lg:row-start-2 min-h-[280px] sm:min-h-[300px] lg:h-full lg:min-h-[320px] xl:min-h-[350px]",
+        "min-h-[215px] sm:min-h-[290px] lg:col-start-1 lg:row-start-2 lg:h-full lg:min-h-[320px] xl:min-h-[350px]",
     },
     {
       id: "sale",
@@ -172,18 +172,18 @@ export function ShopByCategory({
           : "Hot Drops · DREEVV",
       surfaceBg: "bg-[#18181B]",
       gridClass:
-        "lg:col-start-3 lg:row-start-2 min-h-[280px] sm:min-h-[300px] lg:h-full lg:min-h-[320px] xl:min-h-[350px]",
+        "min-h-[215px] sm:min-h-[290px] lg:col-start-3 lg:row-start-2 lg:h-full lg:min-h-[320px] xl:min-h-[350px]",
     },
   ];
 
   return (
     <section
       aria-labelledby="shop-by-category-heading"
-      className="w-full bg-[#FFFFFF] py-10 text-[#0A0A0A] md:py-14"
+      className="w-full bg-[#FFFFFF] py-8 text-[#0A0A0A] md:py-14"
     >
-      <div className="w-full max-w-none px-4 sm:px-6 lg:px-8">
+      <div className="w-full max-w-none px-2.5 sm:px-6 lg:px-8">
         {/* Single-Line Scroll-Synced Display Header (Preserved Scroll Wave & Hover Wipe) */}
-        <div className="mb-4 md:mb-5">
+        <div className="mb-3.5 px-1 sm:px-0 md:mb-5">
           <EditorialHeading
             id="shop-by-category-heading"
             eyebrow="CURATED FLOOR"
@@ -194,16 +194,16 @@ export function ShopByCategory({
           />
         </div>
 
-        {/* 5-Card Reference Bento Grid: 2 Left + 1 Tall Center + 2 Right (Razor-thin 2px seam, square edges) */}
+        {/* 5-Card Bento Grid: Mobile 1 Full-Width + 2x2 Grid | Desktop 2 Left + 1 Tall Center + 2 Right */}
         <div
           ref={gridRef}
-          className="grid grid-cols-1 gap-[2px] sm:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2"
+          className="grid grid-cols-2 gap-[3px] sm:gap-[2px] lg:grid-cols-3 lg:grid-rows-2"
         >
           {cards.map((card) => (
             <Link
               key={card.id}
               href={card.href}
-              className={`group relative flex w-full flex-col justify-between overflow-hidden rounded-none ${card.surfaceBg} ${card.gridClass} transition-shadow duration-300 hover:shadow-[0_18px_40px_rgba(10,10,10,0.14)] active:scale-[0.998] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E11D2E]`}
+              className={`group relative flex w-full flex-col justify-between overflow-hidden rounded-none ${card.surfaceBg} ${card.gridClass} transition-shadow duration-300 hover:shadow-[0_18px_40px_rgba(10,10,10,0.14)] active:scale-[0.995] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E11D2E]`}
             >
               {/* Scroll-Linked Bidirectional Zoom Wrapper (Zoomed-in 1.24x -> Zoomed-out 1.0x on scroll down; reverses on scroll up) */}
               <motion.div
@@ -228,27 +228,43 @@ export function ShopByCategory({
                 className={`pointer-events-none absolute inset-0 ${
                   card.isCrimson
                     ? "bg-gradient-to-t from-[#B91220]/95 via-[#E11D2E]/60 to-[#E11D2E]/35"
-                    : "bg-gradient-to-t from-black/75 via-black/25 to-black/15"
+                    : "bg-gradient-to-t from-black/80 via-black/25 to-black/15"
                 }`}
               />
 
               {/* Top Bar: Micro Product Count + Subtle Corner Arrow */}
-              <div className="relative z-10 flex items-center justify-between p-4 sm:p-5">
-                <span className="text-[11px] font-medium tracking-[0.02em] text-white/90 drop-shadow-xs">
+              <div
+                className={`relative z-10 flex items-center justify-between gap-1.5 ${
+                  card.isTall ? "p-3.5 sm:p-5" : "p-2.5 sm:p-5"
+                }`}
+              >
+                <span className="truncate text-[10px] font-medium tracking-[0.02em] text-white/95 drop-shadow-xs sm:text-[11px]">
                   {card.meta}
                 </span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition-all duration-300 group-hover:bg-[#E11D2E] group-hover:text-white">
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white transition-all duration-300 sm:h-8 sm:w-8 ${
+                    card.isTall
+                      ? "bg-[#E11D2E] shadow-xs group-hover:bg-[#C81625]"
+                      : "bg-white/20 backdrop-blur-md group-hover:bg-[#E11D2E]"
+                  }`}
+                >
                   <ArrowUpRight
-                    className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                    className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 sm:h-4 sm:w-4"
                     strokeWidth={2.2}
                   />
                 </span>
               </div>
 
               {/* Bottom Editorial Content: Pill Tag + 2-Line Title */}
-              <div className="relative z-10 p-4 pt-12 sm:p-5 sm:pt-16">
+              <div
+                className={`relative z-10 ${
+                  card.isTall
+                    ? "p-3.5 pt-16 sm:p-5 sm:pt-16"
+                    : "p-2.5 pt-10 sm:p-5 sm:pt-16"
+                }`}
+              >
                 <span
-                  className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold tracking-[0.01em] shadow-xs transition-colors duration-300 ${
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.01em] shadow-xs transition-colors duration-300 sm:px-3 sm:py-1 sm:text-[11px] ${
                     card.pillVariant === "white"
                       ? "bg-white text-[#0A0A0A] group-hover:bg-[#0A0A0A] group-hover:text-white"
                       : "bg-[#0A0A0A] text-white group-hover:bg-white group-hover:text-[#0A0A0A]"
@@ -258,10 +274,10 @@ export function ShopByCategory({
                 </span>
 
                 <h3
-                  className={`mt-2.5 max-w-[92%] font-sans font-semibold tracking-[-0.02em] text-white drop-shadow-xs ${
+                  className={`max-w-[96%] font-sans font-semibold tracking-[-0.02em] text-white drop-shadow-xs ${
                     card.isTall
-                      ? "text-xl leading-[1.22] sm:text-2xl"
-                      : "text-base leading-[1.28] sm:text-[18px]"
+                      ? "mt-2 text-[17px] leading-[1.2] sm:mt-2.5 sm:text-2xl sm:leading-[1.22]"
+                      : "mt-1.5 text-[13px] leading-[1.24] sm:mt-2.5 sm:text-[18px] sm:leading-[1.28]"
                   }`}
                 >
                   {card.title}

@@ -792,7 +792,7 @@ export function ProductDetail({
                 {images.map((src, idx) => (
                   <div
                     key={`${src}-${idx}`}
-                    className="relative aspect-[482/721] max-h-[76dvh] w-full shrink-0 snap-center bg-[#F6F6F6] p-2"
+                    className="relative aspect-[4/4.4] max-h-[56dvh] w-full shrink-0 snap-center overflow-hidden bg-[#F6F6F6]"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -800,7 +800,7 @@ export function ProductDetail({
                       alt={`${product.name} — view ${idx + 1}`}
                       loading={idx === 0 ? "eager" : "lazy"}
                       decoding="async"
-                      className={`h-full w-full object-contain object-center ${
+                      className={`h-full w-full object-cover object-center ${
                         isSoldOut ? "opacity-70 grayscale" : ""
                       }`}
                     />
@@ -840,7 +840,7 @@ export function ProductDetail({
                           alt=""
                           loading="lazy"
                           decoding="async"
-                          className="h-full w-full object-contain object-center p-1"
+                          className="h-full w-full object-cover object-center"
                         />
                       </button>
                     );
@@ -861,13 +861,13 @@ export function ProductDetail({
                   type="button"
                   onClick={() => setIsLightboxOpen(true)}
                   aria-label="Zoom product image"
-                  className="relative block h-full w-full cursor-zoom-in p-3"
+                  className="relative block h-full w-full cursor-zoom-in p-0"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={images[activeImageIdx] ?? images[0]}
                     alt={`${product.name} — ${activeColor?.name ?? ""}`}
-                    className={`h-full w-full object-contain object-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02] ${
+                    className={`h-full w-full object-cover object-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02] ${
                       isSoldOut ? "opacity-70 grayscale" : ""
                     }`}
                   />

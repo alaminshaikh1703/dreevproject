@@ -42,9 +42,9 @@ function ProductDetailSkeleton() {
     <div className="w-full overflow-x-clip bg-[#FFFFFF] pb-24">
       <div className="mx-auto w-full max-w-[1360px] px-0 sm:px-6 md:px-10 lg:pt-6">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-10">
-          {/* Left gallery skeleton matching exact 482x721 desktop & mobile portrait frame */}
+          {/* Left gallery skeleton matching mobile full-bleed & 482x721 desktop portrait frame */}
           <div className="lg:col-span-7">
-            <div className="aspect-[482/721] max-h-[76dvh] w-full animate-pulse bg-[#F4F4F4] lg:hidden" />
+            <div className="aspect-[4/4.4] max-h-[56dvh] w-full animate-pulse bg-[#F4F4F4] lg:hidden" />
             <div className="hidden justify-center gap-3 lg:flex">
               <div className="flex w-20 shrink-0 flex-col gap-2.5">
                 <div className="aspect-[482/721] w-full animate-pulse bg-[#F4F4F4]" />

@@ -22,7 +22,6 @@ import {
 import {
   ArrowRight,
   ArrowUpRight,
-  ChevronLeft,
   ChevronRight,
   Menu,
   Search,
@@ -32,7 +31,7 @@ import {
 import { useCart } from "@/src/context/CartContext";
 import { announcementConfig } from "@/src/config/announcement";
 import { formatPrice, type StoreCategory } from "@/src/config/store";
-import { PRODUCTS, type Product } from "@/src/data/products";
+import type { NavPreviewProduct } from "@/app/api/products/nav-preview/route";
 import {
   dispatchCatalogSelection,
   setPendingCatalogSelection,
@@ -41,11 +40,6 @@ import {
 
 type NavMenuKey = "new" | "men" | "women" | "sale";
 
-type ProductWithOptionalStock = Product & {
-  inStock?: boolean;
-  stock?: number;
-};
-
 interface SubCategoryItem {
   id: string;
   label: string;
@@ -53,7 +47,7 @@ interface SubCategoryItem {
   viewAllLabel: string;
   tagline: string;
   catalogPayload?: CatalogNavigationPayload;
-  filter: (product: Product) => boolean;
+  filter: (product: NavPreviewProduct) => boolean;
   preferSaleSort?: boolean;
 }
 
@@ -63,7 +57,7 @@ interface FeaturedEditorialSpec {
   title: string;
   subtitle: string;
   href: string;
-  filter: (product: Product) => boolean;
+  filter: (product: NavPreviewProduct) => boolean;
 }
 
 interface TopNavItem {
@@ -127,25 +121,18 @@ const LOGO_DOMINO_SLICES = [
 const LOGO_DOMINO_SLICES_END = true;
 void LOGO_DOMINO_SLICES_END;
 
-function isProductInStock(product: Product): boolean {
-  const candidate = product as ProductWithOptionalStock;
-  if (candidate.inStock === false) return false;
-  if (typeof candidate.stock === "number" && candidate.stock <= 0) return false;
-  return true;
-}
-
-function getDiscountSavings(product: Product): number {
+function getDiscountSavings(product: NavPreviewProduct): number {
   if (!product.originalPrice || product.originalPrice <= product.price) {
     return 0;
   }
   return product.originalPrice - product.price;
 }
 
-function isNewArrivalProduct(product: Product): boolean {
+function isNewArrivalProduct(product: NavPreviewProduct): boolean {
   return Boolean(product.badge?.toLowerCase().includes("new"));
 }
 
-function isSaleProduct(product: Product): boolean {
+function isSaleProduct(product: NavPreviewProduct): boolean {
   return Boolean(
     (product.originalPrice && product.originalPrice > product.price) ||
       product.discountLabel
@@ -153,49 +140,26 @@ function isSaleProduct(product: Product): boolean {
 }
 
 function queryLiveProducts(
-  predicate: (product: Product) => boolean,
+  pool: readonly NavPreviewProduct[],
+  predicate: (product: NavPreviewProduct) => boolean,
   count: number,
   preferSaleSort = false
-): Product[] {
-  const inStockPool = PRODUCTS.filter(isProductInStock);
-  const fallbackPool = PRODUCTS.filter((p) => !isProductInStock(p));
-
-  const sortPool = (list: Product[]) => {
+): NavPreviewProduct[] {
+  const inStockPool = pool.filter((p) => p.stock > 0);
+  const sortPool = (list: NavPreviewProduct[]) => {
     if (!preferSaleSort) return list;
     return [...list].sort(
       (a, b) => getDiscountSavings(b) - getDiscountSavings(a)
     );
   };
 
-  const primaryMatches = sortPool(inStockPool.filter(predicate));
-  if (primaryMatches.length >= count) {
-    return primaryMatches.slice(0, count);
-  }
-
-  const pickedIds = new Set(primaryMatches.map((p) => p.id));
-  const secondaryInStock = sortPool(
-    inStockPool.filter((p) => !pickedIds.has(p.id))
-  );
-
-  const combined = [...primaryMatches];
-  for (const item of secondaryInStock) {
-    if (combined.length >= count) break;
-    combined.push(item);
-    pickedIds.add(item.id);
-  }
-
-  if (combined.length < count) {
-    for (const item of fallbackPool.filter(predicate)) {
-      if (combined.length >= count) break;
-      if (!pickedIds.has(item.id)) {
-        combined.push(item);
-        pickedIds.add(item.id);
-      }
-    }
-  }
-
-  return combined.slice(0, count);
+  return sortPool(inStockPool.filter(predicate)).slice(0, count);
 }
+
+// Client-side 45s cache so hovering across NEW / MEN / WOMEN / SALE makes only 1 lightweight DB fetch
+let cachedNavProducts: NavPreviewProduct[] | null = null;
+let cachedNavFetchedAt = 0;
+const NAV_CACHE_TTL_MS = 45_000;
 
 const TOP_NAV_ITEMS: readonly TopNavItem[] = [
   {
@@ -227,7 +191,7 @@ const TOP_NAV_ITEMS: readonly TopNavItem[] = [
         href: "/shop?sort=featured",
         viewAllLabel: "View all Best Sellers",
         tagline: "Most-requested studio staples cleared by 3-point QC.",
-        filter: (p) => p.rating >= 4.8,
+        filter: () => true,
       },
       {
         id: "new-unisex",
@@ -716,9 +680,13 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
 
-  // Desktop Mega-Menu Hover State
+  // Desktop Mega-Menu Hover State + Live In-Stock DB Products
   const [activeMenuId, setActiveMenuId] = useState<NavMenuKey | null>(null);
   const [hoveredSubId, setHoveredSubId] = useState<string | null>(null);
+  const [liveNavProducts, setLiveNavProducts] = useState<NavPreviewProduct[]>(
+    () => cachedNavProducts ?? []
+  );
+  const [navProductsLoading, setNavProductsLoading] = useState(false);
   const closeMenuTimerRef = useRef<number | null>(null);
 
   // Expressive icon click animation counters
@@ -753,11 +721,36 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
     }, HOVER_CLOSE_DELAY_MS);
   }, [cancelMegaMenuClose]);
 
+  const ensureLiveNavProducts = useCallback(async () => {
+    const now = Date.now();
+    if (cachedNavProducts && now - cachedNavFetchedAt < NAV_CACHE_TTL_MS) {
+      setLiveNavProducts(cachedNavProducts);
+      return;
+    }
+    setNavProductsLoading(true);
+    try {
+      const res = await fetch("/api/products/nav-preview", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { products?: NavPreviewProduct[] };
+      const list = Array.isArray(data.products) ? data.products : [];
+      cachedNavProducts = list;
+      cachedNavFetchedAt = Date.now();
+      setLiveNavProducts(list);
+    } catch {
+      // Keep existing list on transient error
+    } finally {
+      setNavProductsLoading(false);
+    }
+  }, []);
+
   const openMegaMenuFor = useCallback(
     (menuId: NavMenuKey) => {
       cancelMegaMenuClose();
       setIsSearchOpen(false);
       setSearchFocused(false);
+      void ensureLiveNavProducts();
       setActiveMenuId((prev) => {
         if (prev !== menuId) {
           setHoveredSubId(null);
@@ -765,7 +758,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
         return menuId;
       });
     },
-    [cancelMegaMenuClose]
+    [cancelMegaMenuClose, ensureLiveNavProducts]
   );
 
   const handleCatalogLinkActivation = useCallback(
@@ -937,45 +930,81 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
   const featuredEditorialCards = useMemo(() => {
     if (!activeMenu) return [];
     const usedProductIds = new Set<string>();
+    const preferSale = activeMenu.id === "sale";
 
-    return activeMenu.featuredSpecs.map((spec) => {
-      const candidates = queryLiveProducts(
+    // Filter pool strictly to products matching this top-level tab (NEW / MEN / WOMEN / SALE)
+    const tabMatches = (p: NavPreviewProduct) => {
+      if (activeMenu.id === "men") {
+        return p.gender === "men" || p.gender === "unisex";
+      }
+      if (activeMenu.id === "women") {
+        return p.gender === "women" || p.gender === "unisex";
+      }
+      if (activeMenu.id === "sale") {
+        return isSaleProduct(p);
+      }
+      return true; // "new": latest in-stock arrivals
+    };
+
+    const cards: {
+      id: string;
+      href: string;
+      image: string;
+      liveMeta: string;
+      title: string;
+      subtitle: string;
+    }[] = [];
+
+    for (const spec of activeMenu.featuredSpecs) {
+      const exactMatch = queryLiveProducts(
+        liveNavProducts,
         (p) => spec.filter(p) && !usedProductIds.has(p.id),
         1,
-        activeMenu.id === "sale"
-      );
-      const fallback =
-        candidates[0] ??
-        queryLiveProducts((p) => !usedProductIds.has(p.id), 1)[0] ??
-        PRODUCTS[0];
+        preferSale
+      )[0];
 
-      if (fallback) {
-        usedProductIds.add(fallback.id);
-      }
+      const tabFallback =
+        exactMatch ??
+        queryLiveProducts(
+          liveNavProducts,
+          (p) => tabMatches(p) && !usedProductIds.has(p.id),
+          1,
+          preferSale
+        )[0];
 
-      const image = fallback?.colors[0]?.images[0] ?? "";
-      const liveMeta = fallback
-        ? activeMenu.id === "sale" && fallback.discountLabel
-          ? `${fallback.discountLabel} · From ${formatPrice(fallback.price)}`
-          : `Featured · ${fallback.name} (${formatPrice(fallback.price)})`
-        : spec.eyebrow;
+      if (!tabFallback) continue;
+      usedProductIds.add(tabFallback.id);
 
-      return {
-        ...spec,
-        image,
+      const liveMeta =
+        activeMenu.id === "sale" && tabFallback.discountLabel
+          ? `${tabFallback.discountLabel} · ${formatPrice(tabFallback.price)}`
+          : `${tabFallback.dbCategoryName} · ${formatPrice(tabFallback.price)}`;
+
+      cards.push({
+        id: `${spec.id}-${tabFallback.id}`,
+        href: `/product/${tabFallback.slug}`,
+        image: tabFallback.image,
         liveMeta,
-      };
-    });
-  }, [activeMenu]);
+        title: tabFallback.name,
+        subtitle:
+          tabFallback.stock <= 5
+            ? `Only ${tabFallback.stock} left in stock — tap to view`
+            : `In stock (${tabFallback.stock} available) · ${tabFallback.subCategory}`,
+      });
+    }
+
+    return cards;
+  }, [activeMenu, liveNavProducts]);
 
   const subCategoryPreviewProducts = useMemo(() => {
     if (!activeSubCategory) return [];
     return queryLiveProducts(
+      liveNavProducts,
       activeSubCategory.filter,
       3,
       Boolean(activeSubCategory.preferSaleSort)
     );
-  }, [activeSubCategory]);
+  }, [activeSubCategory, liveNavProducts]);
 
   const annEnabled = liveAnnouncement
     ? liveAnnouncement.enabled
@@ -1001,7 +1030,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
   const trackItems = [...annItems, ...annItems, ...annItems];
 
   const getProductLiveBadge = (
-    product: Product,
+    product: NavPreviewProduct,
     isSaleContext: boolean
   ): { text: string; isCrimson: boolean } | null => {
     if (isSaleContext && product.discountLabel) {
@@ -1583,9 +1612,36 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                             </Link>
                           </div>
 
+                          {navProductsLoading && subCategoryPreviewProducts.length === 0 ? (
+                            <div className="grid grid-cols-3 gap-4">
+                              {[0, 1, 2].map((idx) => (
+                                <div
+                                  key={idx}
+                                  className="aspect-[4/5] animate-pulse border border-neutral-100 bg-[#F4F4F5]"
+                                />
+                              ))}
+                            </div>
+                          ) : subCategoryPreviewProducts.length === 0 ? (
+                            <div className="flex min-h-[220px] flex-col items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-[#FAFAFA] p-6 text-center">
+                              <p className="font-sans text-sm font-semibold text-[#111111]">
+                                No in-stock items in {activeSubCategory.label} yet
+                              </p>
+                              <p className="mt-1 font-sans text-xs text-neutral-500">
+                                New stock added from Admin / POS appears here automatically.
+                              </p>
+                              <Link
+                                href={activeMenu.shopAllHref}
+                                onClick={() => closeMegaMenuImmediate()}
+                                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-4 py-2 font-sans text-xs font-semibold text-white transition-colors hover:bg-[#E11D2E]"
+                              >
+                                <span>{activeMenu.shopAllLabel}</span>
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </div>
+                          ) : (
                           <div className="grid grid-cols-3 gap-4">
                             {subCategoryPreviewProducts.map((product) => {
-                              const thumb = product.colors[0]?.images[0] ?? "";
+                              const thumb = product.image;
                               const badge = getProductLiveBadge(
                                 product,
                                 activeMenu.id === "sale"
@@ -1610,14 +1666,16 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                                         {badge.text}
                                       </span>
                                     )}
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img
-                                      src={thumb}
-                                      alt={product.name}
-                                      loading="lazy"
-                                      decoding="async"
-                                      className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                                    />
+                                    {thumb && (
+                                      /* eslint-disable-next-line @next/next/no-img-element */
+                                      <img
+                                        src={thumb}
+                                        alt={product.name}
+                                        loading="lazy"
+                                        decoding="async"
+                                        className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                                      />
+                                    )}
                                   </div>
 
                                   <div className="mt-3 flex flex-col gap-0.5 px-0.5">
@@ -1642,6 +1700,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                               );
                             })}
                           </div>
+                          )}
                         </motion.div>
                       ) : (
                         /* STATE A: Default Top-Nav Hover -> 2 Large Featured Editorial Photo Cards */
@@ -1665,7 +1724,30 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                           transition={{ duration: 0.2, ease: SLOT_EASE }}
                           className="grid h-full grid-cols-2 gap-5"
                         >
-                          {featuredEditorialCards.map((card) => (
+                          {navProductsLoading && featuredEditorialCards.length === 0 ? (
+                            <>
+                              <div className="min-h-[295px] animate-pulse rounded-xl bg-[#F4F4F5]" />
+                              <div className="min-h-[295px] animate-pulse rounded-xl bg-[#F4F4F5]" />
+                            </>
+                          ) : featuredEditorialCards.length === 0 ? (
+                            <div className="col-span-2 flex min-h-[295px] flex-col items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-[#FAFAFA] p-8 text-center">
+                              <p className="font-sans text-base font-semibold text-[#111111]">
+                                No in-stock {activeMenu.label} products yet
+                              </p>
+                              <p className="mt-1 font-sans text-xs text-neutral-500">
+                                Active products with available stock in this section will show here automatically.
+                              </p>
+                              <Link
+                                href={activeMenu.shopAllHref}
+                                onClick={() => closeMegaMenuImmediate()}
+                                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#E11D2E] px-5 py-2 font-sans text-xs font-bold tracking-[0.1em] text-white uppercase transition-colors hover:bg-[#111111]"
+                              >
+                                <span>{activeMenu.shopAllLabel}</span>
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </div>
+                          ) : (
+                          featuredEditorialCards.map((card) => (
                             <Link
                               key={card.id}
                               href={card.href}
@@ -1692,7 +1774,7 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                                   <span className="inline-block rounded-full bg-[#E11D2E] px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] text-white uppercase">
                                     {card.liveMeta}
                                   </span>
-                                  <h4 className="mt-2 font-display text-3xl leading-none font-black tracking-[-0.01em] text-white uppercase">
+                                  <h4 className="mt-2 truncate font-display text-3xl leading-none font-black tracking-[-0.01em] text-white uppercase">
                                     {card.title}
                                   </h4>
                                   <p className="mt-1 line-clamp-1 font-sans text-xs text-white/85">
@@ -1708,7 +1790,8 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                                 </span>
                               </div>
                             </Link>
-                          ))}
+                          ))
+                          )}
                         </motion.div>
                       )}
                     </AnimatePresence>
@@ -1925,138 +2008,146 @@ export function Navbar({ liveAnnouncement }: NavbarProps = {}) {
                 </button>
               </div>
 
-              {/* 2-Level Sliding Panels */}
-              <div className="relative flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-                <AnimatePresence mode="wait" initial={false}>
-                  {mobileDrillLevel === null ? (
-                    /* LEVEL 1: Root Categories */
-                    <motion.div
-                      key="mobile-level-1"
-                      initial={
-                        prefersReducedMotion ? { opacity: 0 } : { x: -24, opacity: 0 }
-                      }
-                      animate={{ x: 0, opacity: 1 }}
-                      exit={
-                        prefersReducedMotion ? { opacity: 0 } : { x: -24, opacity: 0 }
-                      }
-                      transition={{ duration: 0.2, ease: SLOT_EASE }}
-                      className="flex h-full flex-col justify-between px-5 py-5"
-                    >
-                      <nav aria-label="Mobile categories" className="space-y-1">
-                        {(
-                          [
-                            { id: "new", label: "New", hot: false },
-                            { id: "men", label: "Men", hot: false },
-                            { id: "women", label: "Women", hot: false },
-                            { id: "sale", label: "Sale", hot: true },
-                          ] as const
-                        ).map((row) => (
-                          <button
-                            key={row.id}
-                            type="button"
-                            onClick={() => setMobileDrillLevel(row.id)}
-                            className="flex w-full items-center justify-between rounded-xl px-2 py-3.5 text-left font-sans text-[22px] font-medium tracking-[-0.015em] text-[#111111] transition-colors hover:bg-neutral-100 active:bg-neutral-100"
-                          >
-                            <span className="flex items-center gap-2.5">
-                              <span>{row.label}</span>
-                              {row.hot && (
-                                <span className="rounded-full bg-[#E11D2E] px-2 py-0.5 font-sans text-[10px] font-bold tracking-[0.06em] text-white uppercase">
-                                  HOT
-                                </span>
-                              )}
-                            </span>
-                            <ChevronRight
-                              className="h-5 w-5 text-neutral-400"
-                              strokeWidth={2}
-                            />
-                          </button>
-                        ))}
-                      </nav>
+              {/* Accordion Dropdown Menu List */}
+              <div className="relative flex flex-1 flex-col justify-between overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-4">
+                <nav
+                  aria-label="Mobile categories"
+                  className="divide-y divide-neutral-100"
+                >
+                  {(
+                    [
+                      { id: "new", label: "New", hot: false },
+                      { id: "men", label: "Men", hot: false },
+                      { id: "women", label: "Women", hot: false },
+                      { id: "sale", label: "Sale", hot: true },
+                    ] as const
+                  ).map((row) => {
+                    const isExpanded = mobileDrillLevel === row.id;
+                    const subLinks = MOBILE_DRILL_MENUS[row.id].links;
 
-                      {/* Bottom Utility Links */}
-                      <div className="mt-8 space-y-2 border-t border-neutral-200 pt-5 pb-[env(safe-area-inset-bottom,0px)]">
-                        <Link
-                          href="/shop"
-                          onClick={() => {
-                            setIsMobileMenuOpen(false);
-                            setMobileDrillLevel(null);
-                          }}
-                          className="flex h-11 w-full items-center justify-between rounded-full bg-[#111111] px-5 font-sans text-[13px] font-semibold text-white transition-colors hover:bg-[#E11D2E]"
-                        >
-                          <span>Shop Full Catalog</span>
-                          <ArrowRight className="h-4 w-4" strokeWidth={2} />
-                        </Link>
+                    return (
+                      <div key={row.id} className="py-1">
                         <button
                           type="button"
-                          onClick={() => {
-                            setIsMobileMenuOpen(false);
-                            setMobileDrillLevel(null);
-                            openCart();
-                          }}
-                          className="flex w-full items-center justify-between rounded-xl px-2 py-2.5 font-sans text-[14px] font-medium text-[#111111] hover:bg-neutral-100"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setMobileDrillLevel((prev) =>
+                              prev === row.id ? null : row.id
+                            )
+                          }
+                          className={`flex w-full items-center justify-between rounded-xl px-2.5 py-3 text-left font-sans text-[20px] font-medium tracking-[-0.015em] transition-colors active:bg-neutral-100 ${
+                            isExpanded
+                              ? "bg-[#FFF5F6] text-[#E11D2E]"
+                              : "text-[#111111] hover:bg-neutral-50"
+                          }`}
                         >
                           <span className="flex items-center gap-2.5">
-                            <ShoppingBag className="h-4 w-4" strokeWidth={1.8} />
-                            <span>Shopping Bag</span>
+                            <span>{row.label}</span>
+                            {row.hot && (
+                              <span className="rounded-full bg-[#E11D2E] px-2 py-0.5 font-sans text-[10px] font-bold tracking-[0.06em] text-white uppercase">
+                                HOT
+                              </span>
+                            )}
                           </span>
-                          <span className="font-mono text-xs text-neutral-500">
-                            {cartCount}
-                          </span>
+                          <ChevronRight
+                            className={`h-4.5 w-4.5 transition-transform duration-200 ${
+                              isExpanded
+                                ? "rotate-90 text-[#E11D2E]"
+                                : "text-neutral-400"
+                            }`}
+                            strokeWidth={2}
+                          />
                         </button>
+
+                        <AnimatePresence initial={false}>
+                          {isExpanded && (
+                            <motion.div
+                              key={`mobile-accordion-${row.id}`}
+                              initial={
+                                prefersReducedMotion
+                                  ? { opacity: 0 }
+                                  : { height: 0, opacity: 0 }
+                              }
+                              animate={
+                                prefersReducedMotion
+                                  ? { opacity: 1 }
+                                  : { height: "auto", opacity: 1 }
+                              }
+                              exit={
+                                prefersReducedMotion
+                                  ? { opacity: 0 }
+                                  : { height: 0, opacity: 0 }
+                              }
+                              transition={{ duration: 0.22, ease: SLOT_EASE }}
+                              className="overflow-hidden"
+                            >
+                              <ul className="mt-1 mb-2 rounded-xl border border-neutral-100 bg-[#FAFAFB] px-2 py-1">
+                                {subLinks.map((subLink, subIdx) => (
+                                  <li key={subLink.href + subLink.label}>
+                                    <Link
+                                      href={subLink.href}
+                                      onClick={() => {
+                                        setIsMobileMenuOpen(false);
+                                        setMobileDrillLevel(null);
+                                      }}
+                                      className={`flex items-center justify-between rounded-lg px-3 py-2.5 font-sans text-[15px] transition-colors active:bg-white ${
+                                        subIdx === 0
+                                          ? "font-medium text-[#E11D2E]"
+                                          : "font-normal text-[#262626] hover:text-[#111111]"
+                                      }`}
+                                    >
+                                      <span>{subLink.label}</span>
+                                      <ChevronRight
+                                        className={`h-3.5 w-3.5 ${
+                                          subIdx === 0
+                                            ? "text-[#E11D2E]"
+                                            : "text-neutral-400"
+                                        }`}
+                                        strokeWidth={2}
+                                      />
+                                    </Link>
+                                  </li>
+                                ))}
+                              </ul>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </div>
-                    </motion.div>
-                  ) : (
-                    /* LEVEL 2: Sub-Menu with "‹ All" Back Header */
-                    <motion.div
-                      key={`mobile-level-2-${mobileDrillLevel}`}
-                      initial={
-                        prefersReducedMotion ? { opacity: 0 } : { x: 32, opacity: 0 }
-                      }
-                      animate={{ x: 0, opacity: 1 }}
-                      exit={
-                        prefersReducedMotion ? { opacity: 0 } : { x: 32, opacity: 0 }
-                      }
-                      transition={{ duration: 0.2, ease: SLOT_EASE }}
-                      className="px-5 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setMobileDrillLevel(null)}
-                        className="inline-flex items-center gap-1.5 rounded-lg py-1.5 pr-3 font-sans text-[14px] font-medium text-neutral-600 transition-colors hover:text-[#111111]"
-                      >
-                        <ChevronLeft className="h-4.5 w-4.5" strokeWidth={2} />
-                        <span>All</span>
-                      </button>
+                    );
+                  })}
+                </nav>
 
-                      <h3 className="mt-4 font-sans text-[24px] font-semibold tracking-[-0.02em] text-[#111111]">
-                        {MOBILE_DRILL_MENUS[mobileDrillLevel].title}
-                      </h3>
-
-                      <ul className="mt-4 divide-y divide-neutral-100">
-                        {MOBILE_DRILL_MENUS[mobileDrillLevel].links.map(
-                          (subLink) => (
-                            <li key={subLink.href + subLink.label}>
-                              <Link
-                                href={subLink.href}
-                                onClick={() => {
-                                  setIsMobileMenuOpen(false);
-                                  setMobileDrillLevel(null);
-                                }}
-                                className="flex items-center justify-between py-3.5 font-sans text-[16px] font-normal text-neutral-700 transition-colors hover:text-[#111111] active:text-[#E11D2E]"
-                              >
-                                <span>{subLink.label}</span>
-                                <ChevronRight
-                                  className="h-4 w-4 text-neutral-300"
-                                  strokeWidth={2}
-                                />
-                              </Link>
-                            </li>
-                          )
-                        )}
-                      </ul>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {/* Bottom Utility Links */}
+                <div className="mt-6 space-y-2 border-t border-neutral-200 pt-5 pb-[env(safe-area-inset-bottom,0px)]">
+                  <Link
+                    href="/shop"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      setMobileDrillLevel(null);
+                    }}
+                    className="flex h-11 w-full items-center justify-between rounded-full bg-[#111111] px-5 font-sans text-[13px] font-semibold text-white transition-colors hover:bg-[#E11D2E]"
+                  >
+                    <span>Shop Full Catalog</span>
+                    <ArrowRight className="h-4 w-4" strokeWidth={2} />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      setMobileDrillLevel(null);
+                      openCart();
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl px-2 py-2.5 font-sans text-[14px] font-medium text-[#111111] hover:bg-neutral-100"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <ShoppingBag className="h-4 w-4" strokeWidth={1.8} />
+                      <span>Shopping Bag</span>
+                    </span>
+                    <span className="font-mono text-xs text-neutral-500">
+                      {cartCount}
+                    </span>
+                  </button>
+                </div>
               </div>
             </motion.aside>
           </>

@@ -304,6 +304,36 @@ button,
   animation: dreevv-domino-5 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+@keyframes dreevv-glass-orb {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(26px, -18px, 0) scale(1.08);
+  }
+}
+
+@keyframes dreevv-glass-orb-alt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-24px, 16px, 0) scale(1.06);
+  }
+}
+
+.animate-dreevv-glass-orb {
+  will-change: transform;
+  animation: dreevv-glass-orb 13s ease-in-out infinite;
+}
+
+.animate-dreevv-glass-orb-alt {
+  will-change: transform;
+  animation: dreevv-glass-orb-alt 16s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-dreevv-marquee,
   .animate-dreevv-brand-marquee,
@@ -314,7 +344,9 @@ button,
   .animate-dreevv-domino-2,
   .animate-dreevv-domino-3,
   .animate-dreevv-domino-4,
-  .animate-dreevv-domino-5 {
+  .animate-dreevv-domino-5,
+  .animate-dreevv-glass-orb,
+  .animate-dreevv-glass-orb-alt {
     animation: none;
   }
 }

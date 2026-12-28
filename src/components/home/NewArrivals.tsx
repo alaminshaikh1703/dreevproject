@@ -55,14 +55,14 @@ export function NewArrivals({ liveProducts }: { liveProducts?: Product[] } = {})
     >
       <div id="catalog" className="absolute -top-20" aria-hidden="true" />
 
-      <div className="mx-auto w-full max-w-[1680px] px-4 md:px-10">
-        {/* Big Readable 2-Line Stacked Display Header + Red CTA */}
+      <div className="mx-auto w-full max-w-[1680px] px-2.5 sm:px-4 md:px-10">
+        {/* Single-Line Compact Display Header + Red CTA */}
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-10 flex flex-nowrap items-center justify-between gap-3 border-b-2 border-[#E11D2E]/15 pb-6 sm:gap-6 md:mb-12"
+          className="mb-8 flex flex-nowrap items-center justify-between gap-2.5 border-b border-[#E11D2E]/20 pb-4 sm:gap-6 sm:pb-5 md:mb-10"
         >
           <EditorialHeading
             id="new-arrivals-heading"
@@ -70,23 +70,25 @@ export function NewArrivals({ liveProducts }: { liveProducts?: Product[] } = {})
             line1="FRESH DROPS"
             line2="NEW ARRIVALS"
             sticker="Just landed"
+            singleLine
+            compact
             className="min-w-0"
           />
 
           <Link
             href="/shop"
-            className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#E11D2E] bg-[#FFFFFF] px-3.5 py-1.5 font-display text-sm font-extrabold tracking-[0.06em] whitespace-nowrap text-[#E11D2E] uppercase transition-all duration-200 hover:bg-[#E11D2E] hover:text-white active:scale-95 sm:gap-2 sm:px-6 sm:py-2.5 sm:text-lg"
+            className="group inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-[#E11D2E] bg-[#FFFFFF] px-3 py-1 font-display text-xs font-extrabold tracking-[0.06em] whitespace-nowrap text-[#E11D2E] uppercase transition-all duration-200 hover:bg-[#E11D2E] hover:text-white active:scale-95 sm:gap-1.5 sm:px-5 sm:py-1.5 sm:text-sm"
           >
             <span>SHOP ALL</span>
             <ArrowRight
-              className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1 sm:h-4 sm:w-4"
+              className="h-3 w-3 transition-transform duration-200 group-hover:translate-x-1 sm:h-3.5 sm:w-3.5"
               strokeWidth={2.2}
             />
           </Link>
         </motion.div>
 
-        {/* 3 Desktop Rows of 4 Red-Accent Hover Studio Cards (12 Products) */}
-        <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:gap-x-4 md:gap-y-10 lg:grid-cols-4">
+        {/* 3 Desktop Rows of 4 Clean Editorial Studio Cards (12 Products) */}
+        <div className="grid grid-cols-2 gap-x-1.5 gap-y-6 sm:gap-x-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4">
           {products.map((product, idx) => (
             <motion.div
               key={product.id}
