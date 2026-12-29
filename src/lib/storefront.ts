@@ -1,4 +1,8 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/src/lib/prisma";
+import { STOREFRONT_CACHE_TAGS } from "@/src/lib/revalidateStorefront";
+import { getLiveTryTheLooks, type LiveLook } from "@/src/lib/lookbook";
+import { getTrackingTags, type TrackingTagsConfig } from "@/src/lib/trackingTags";
 import { announcementConfig } from "@/src/config/announcement";
 import { MEDIA_CONFIG } from "@/src/config/media";
 import type { StoreCategory } from "@/src/config/store";
@@ -301,10 +305,13 @@ function mapDbProductToCatalogProduct(dbProduct: {
 }
 
 export async function getLiveStorefrontSettings(): Promise<LiveStorefrontSettings> {
+  "use cache";
+  cacheTag(STOREFRONT_CACHE_TAGS.settings);
   try {
     const s = await prisma.storeSetting.findUnique({
       where: { id: "default" },
     });
+    cacheLife("minutes");
     if (!s) return DEFAULT_SETTINGS;
 
     const items = Array.isArray(s.announcementItems)
@@ -352,11 +359,14 @@ export async function getLiveStorefrontSettings(): Promise<LiveStorefrontSetting
       categoryBentoImages,
     };
   } catch {
+    cacheLife({ stale: 0, revalidate: 5, expire: 10 });
     return DEFAULT_SETTINGS;
   }
 }
 
 export async function getLiveCatalogProducts(): Promise<ProductWithStock[]> {
+  "use cache";
+  cacheTag(STOREFRONT_CACHE_TAGS.products);
   try {
     const dbProducts = await prisma.product.findMany({
       where: { isActive: true },
@@ -379,12 +389,14 @@ export async function getLiveCatalogProducts(): Promise<ProductWithStock[]> {
       orderBy: { createdAt: "desc" },
     });
 
+    cacheLife("minutes");
     if (dbProducts.length === 0) {
       return PRODUCTS;
     }
 
     return dbProducts.map(mapDbProductToCatalogProduct);
   } catch {
+    cacheLife({ stale: 0, revalidate: 5, expire: 10 });
     return PRODUCTS;
   }
 }
@@ -392,6 +404,8 @@ export async function getLiveCatalogProducts(): Promise<ProductWithStock[]> {
 export async function getLiveProductBySlug(
   slug: string
 ): Promise<ProductWithStock | null> {
+  "use cache";
+  cacheTag(STOREFRONT_CACHE_TAGS.products, `product-${slug.toLowerCase()}`);
   try {
     const dbProduct = await prisma.product.findFirst({
       where: { slug: { equals: slug, mode: "insensitive" }, isActive: true },
@@ -413,10 +427,12 @@ export async function getLiveProductBySlug(
       },
     });
 
+    cacheLife("minutes");
     if (dbProduct) {
       return mapDbProductToCatalogProduct(dbProduct);
     }
   } catch {
+    cacheLife({ stale: 0, revalidate: 5, expire: 10 });
     // Fallback cleanly to static catalog
   }
 
@@ -424,6 +440,8 @@ export async function getLiveProductBySlug(
 }
 
 export async function getLiveLooks(): Promise<readonly LookbookEntry[]> {
+  "use cache";
+  cacheTag(STOREFRONT_CACHE_TAGS.looks);
   try {
     const looks = await prisma.look.findMany({
       where: { isActive: true },
@@ -446,6 +464,7 @@ export async function getLiveLooks(): Promise<readonly LookbookEntry[]> {
       orderBy: { sortOrder: "asc" },
     });
 
+    cacheLife("minutes");
     if (looks.length === 0) return LOOKS_DATA;
 
     return looks.map((l, idx) => ({
@@ -469,6 +488,7 @@ export async function getLiveLooks(): Promise<readonly LookbookEntry[]> {
       })),
     }));
   } catch {
+    cacheLife({ stale: 0, revalidate: 5, expire: 10 });
     return LOOKS_DATA;
   }
 }
@@ -508,4 +528,18 @@ export function getLiveRelatedProducts(
     (p) => p.id !== current.id && p.category !== current.category
   );
   return [...sameCat, ...rest].slice(0, count);
+}
+
+export async function getCachedTryTheLooks(): Promise<LiveLook[]> {
+  "use cache";
+  cacheTag(STOREFRONT_CACHE_TAGS.looks, STOREFRONT_CACHE_TAGS.products);
+  cacheLife("minutes");
+  return getLiveTryTheLooks();
+}
+
+export async function getCachedTrackingTags(): Promise<TrackingTagsConfig> {
+  "use cache";
+  cacheTag(STOREFRONT_CACHE_TAGS.tracking);
+  cacheLife("minutes");
+  return getTrackingTags();
 }

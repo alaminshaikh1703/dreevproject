@@ -11,10 +11,10 @@ import { BrandLogoMarquee } from "@/src/components/home/BrandLogoMarquee";
 import { CustomerReviews } from "@/src/components/home/CustomerReviews";
 import { SectionTransition } from "@/src/components/home/MotionPrimitives";
 import {
+  getCachedTryTheLooks,
   getLiveCatalogProducts,
   getLiveStorefrontSettings,
 } from "@/src/lib/storefront";
-import { getLiveTryTheLooks } from "@/src/lib/lookbook";
 
 const SUPPORTED_LOGO_EXTENSIONS = new Set([
   ".webp",
@@ -65,7 +65,7 @@ async function LiveHomeContent({ logos }: { logos: string[] }) {
   const [liveSettings, liveProducts, liveLooks] = await Promise.all([
     getLiveStorefrontSettings(),
     getLiveCatalogProducts(),
-    getLiveTryTheLooks(),
+    getCachedTryTheLooks(),
   ]);
 
   return (
@@ -98,28 +98,34 @@ async function LiveHomeContent({ logos }: { logos: string[] }) {
   );
 }
 
+function HomePageSkeleton() {
+  return (
+    <div className="min-h-screen bg-[#FFFFFF] text-[#111111]">
+      {/* Hero placeholder */}
+      <div className="h-[88svh] w-full animate-pulse bg-[#111111]" />
+
+      {/* Category & New Arrivals placeholders (no hardcoded demo products) */}
+      <div className="mx-auto w-full max-w-[1680px] px-2.5 py-16 sm:px-4 md:px-10 md:py-24">
+        <div className="mb-8 h-9 w-64 animate-pulse bg-[#ECEFF1]" />
+        <div className="grid grid-cols-2 gap-x-1.5 gap-y-6 sm:gap-x-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4">
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
+            <div key={idx} className="space-y-2.5">
+              <div className="aspect-[4/5] animate-pulse bg-[#F4F4F5]" />
+              <div className="h-3.5 w-24 animate-pulse bg-[#ECEFF1]" />
+              <div className="h-4 w-40 animate-pulse bg-[#F4F4F5]" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function HomePage() {
   const logos = getHomepageLogos();
 
   return (
-    <Suspense
-      fallback={
-        <StorefrontShell>
-          <SectionTransition>
-            <ShopByCategory />
-          </SectionTransition>
-          <SectionTransition>
-            <NewArrivals />
-          </SectionTransition>
-          <ShopTheFitLookbook />
-          <SplitVideoShowcase />
-          <BrandLogoMarquee logos={logos} />
-          <SectionTransition>
-            <CustomerReviews />
-          </SectionTransition>
-        </StorefrontShell>
-      }
-    >
+    <Suspense fallback={<HomePageSkeleton />}>
       <LiveHomeContent logos={logos} />
     </Suspense>
   );

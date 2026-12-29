@@ -10,7 +10,7 @@ import {
 import { CartProvider } from "@/src/context/CartContext";
 import { StorefrontFooterGate } from "@/src/components/layout/StorefrontFooterGate";
 import { StorefrontTrackingScripts } from "@/src/components/layout/StorefrontTrackingScripts";
-import { getTrackingTags } from "@/src/lib/trackingTags";
+import { getCachedTrackingTags } from "@/src/lib/storefront";
 import "./globals.css";
 
 const bigShoulders = Big_Shoulders({
@@ -60,7 +60,7 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const tags = await getTrackingTags();
+  const tags = await getCachedTrackingTags();
   const otherMeta: Record<string, string> = {};
   if (tags.facebookDomainVerification) {
     otherMeta["facebook-domain-verification"] = tags.facebookDomainVerification;
@@ -82,7 +82,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 async function LiveTrackingScriptsLoader() {
-  const tags = await getTrackingTags();
+  const tags = await getCachedTrackingTags();
   return <StorefrontTrackingScripts tags={tags} />;
 }
 

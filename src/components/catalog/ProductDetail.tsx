@@ -14,6 +14,7 @@ import {
   ShoppingBag,
   X,
   ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { formatPrice, type StoreCategory } from "@/src/config/store";
 import type { Product } from "@/src/data/products";
@@ -273,6 +274,8 @@ interface LightboxModalProps {
   onClose: () => void;
 }
 
+const LIGHTBOX_ZOOM_SCALE = 2.4;
+
 function ImageLightboxModal({
   images,
   activeIdx,
@@ -280,14 +283,94 @@ function ImageLightboxModal({
   onSelect,
   onClose,
 }: LightboxModalProps) {
+  const [scale, setScale] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const dragStartRef = useRef({
+    clientX: 0,
+    clientY: 0,
+    offsetX: 0,
+    offsetY: 0,
+    moved: false,
+  });
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+
+  const resetZoom = () => {
+    setScale(1);
+    setOffset({ x: 0, y: 0 });
+    setIsDragging(false);
+  };
+
+  const clampOffset = (nextX: number, nextY: number, targetScale: number) => {
+    const imgEl = imgRef.current;
+    const stageEl = stageRef.current;
+    if (!imgEl || !stageEl || targetScale <= 1) {
+      return { x: 0, y: 0 };
+    }
+    const baseW = imgEl.offsetWidth;
+    const baseH = imgEl.offsetHeight;
+    const stageW = stageEl.clientWidth;
+    const stageH = stageEl.clientHeight;
+    const maxX = Math.max(0, (baseW * targetScale - stageW) / 2);
+    const maxY = Math.max(0, (baseH * targetScale - stageH) / 2);
+    return {
+      x: Math.max(-maxX, Math.min(maxX, nextX)),
+      y: Math.max(-maxY, Math.min(maxY, nextY)),
+    };
+  };
+
+  const toggleZoomAtPoint = (clientX?: number, clientY?: number) => {
+    if (scale > 1) {
+      resetZoom();
+      return;
+    }
+
+    if (
+      typeof clientX === "number" &&
+      typeof clientY === "number" &&
+      stageRef.current
+    ) {
+      const rect = stageRef.current.getBoundingClientRect();
+      const relX = clientX - (rect.left + rect.width / 2);
+      const relY = clientY - (rect.top + rect.height / 2);
+      const next = clampOffset(
+        -relX * (LIGHTBOX_ZOOM_SCALE - 1),
+        -relY * (LIGHTBOX_ZOOM_SCALE - 1),
+        LIGHTBOX_ZOOM_SCALE
+      );
+      setScale(LIGHTBOX_ZOOM_SCALE);
+      setOffset(next);
+    } else {
+      setScale(LIGHTBOX_ZOOM_SCALE);
+      setOffset({ x: 0, y: 0 });
+    }
+  };
+
+  const handleChangeImage = (nextIdx: number) => {
+    resetZoom();
+    lastTapRef.current = null;
+    onSelect(nextIdx);
+  };
+
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight") onSelect((activeIdx + 1) % images.length);
-      if (e.key === "ArrowLeft")
+      if (e.key === "ArrowRight" && images.length > 1) {
+        setScale(1);
+        setOffset({ x: 0, y: 0 });
+        onSelect((activeIdx + 1) % images.length);
+      }
+      if (e.key === "ArrowLeft" && images.length > 1) {
+        setScale(1);
+        setOffset({ x: 0, y: 0 });
         onSelect((activeIdx - 1 + images.length) % images.length);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -296,33 +379,157 @@ function ImageLightboxModal({
     };
   }, [activeIdx, images.length, onClose, onSelect]);
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    activePointerIdRef.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStartRef.current = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      offsetX: offset.x,
+      offsetY: offset.y,
+      moved: false,
+    };
+    if (scale > 1) {
+      setIsDragging(true);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    const dx = e.clientX - dragStartRef.current.clientX;
+    const dy = e.clientY - dragStartRef.current.clientY;
+    if (Math.hypot(dx, dy) > 8) {
+      dragStartRef.current.moved = true;
+    }
+    if (scale > 1) {
+      const clamped = clampOffset(
+        dragStartRef.current.offsetX + dx,
+        dragStartRef.current.offsetY + dy,
+        scale
+      );
+      setOffset(clamped);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    activePointerIdRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setIsDragging(false);
+
+    const dx = e.clientX - dragStartRef.current.clientX;
+    const dy = e.clientY - dragStartRef.current.clientY;
+
+    // Swipe left/right to change image when not zoomed
+    if (
+      scale === 1 &&
+      images.length > 1 &&
+      Math.abs(dx) > 48 &&
+      Math.abs(dx) > Math.abs(dy)
+    ) {
+      lastTapRef.current = null;
+      if (dx < 0) {
+        handleChangeImage((activeIdx + 1) % images.length);
+      } else {
+        handleChangeImage((activeIdx - 1 + images.length) % images.length);
+      }
+      return;
+    }
+
+    // Tap / click detection -> double-tap / double-click toggles zoom
+    if (!dragStartRef.current.moved) {
+      const now = Date.now();
+      const prev = lastTapRef.current;
+      if (
+        prev &&
+        now - prev.time < 320 &&
+        Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 40
+      ) {
+        lastTapRef.current = null;
+        toggleZoomAtPoint(e.clientX, e.clientY);
+      } else {
+        lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+      }
+    }
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current === e.pointerId) {
+      activePointerIdRef.current = null;
+      setIsDragging(false);
+    }
+  };
+
+  const isZoomed = scale > 1;
+
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
-      aria-label={`${productName} image zoom`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
-      onClick={onClose}
+      aria-label={`${productName} full screen image viewer`}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
+      className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm select-none"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isZoomed) {
+          onClose();
+        }
+      }}
     >
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close zoom preview"
-        className="absolute top-5 right-5 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white hover:text-[#0A0A0A]"
-      >
-        <X className="h-5 w-5" strokeWidth={2} />
-      </button>
+      {/* Top Controls Bar */}
+      <div className="pointer-events-none absolute top-0 right-0 left-0 z-30 flex items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3">
+        <span className="pointer-events-auto rounded-full bg-white/10 px-3 py-1 font-sans text-[11px] font-medium tracking-[0.12em] text-white/90 tabular-nums backdrop-blur-xs">
+          {String(activeIdx + 1).padStart(2, "0")} /{" "}
+          {String(images.length).padStart(2, "0")}
+        </span>
 
-      {images.length > 1 && (
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleZoomAtPoint();
+            }}
+            aria-label={isZoomed ? "Reset zoom" : "Zoom in"}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white hover:text-[#0A0A0A]"
+          >
+            {isZoomed ? (
+              <ZoomOut className="h-4.5 w-4.5" strokeWidth={2} />
+            ) : (
+              <ZoomIn className="h-4.5 w-4.5" strokeWidth={2} />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            aria-label="Close full screen preview"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white hover:text-[#0A0A0A]"
+          >
+            <X className="h-5 w-5" strokeWidth={2} />
+          </button>
+        </div>
+      </div>
+
+      {/* Prev / Next Navigation Arrows */}
+      {images.length > 1 && !isZoomed && (
         <>
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onSelect((activeIdx - 1 + images.length) % images.length);
+              handleChangeImage((activeIdx - 1 + images.length) % images.length);
             }}
             aria-label="Previous image"
-            className="absolute left-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white hover:text-[#0A0A0A]"
+            className="absolute top-1/2 left-3 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white hover:text-[#0A0A0A] sm:left-5"
           >
             <ChevronLeft className="h-5 w-5" strokeWidth={2} />
           </button>
@@ -330,29 +537,78 @@ function ImageLightboxModal({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onSelect((activeIdx + 1) % images.length);
+              handleChangeImage((activeIdx + 1) % images.length);
             }}
             aria-label="Next image"
-            className="absolute right-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white hover:text-[#0A0A0A]"
+            className="absolute top-1/2 right-3 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white hover:text-[#0A0A0A] sm:right-5"
           >
             <ChevronRight className="h-5 w-5" strokeWidth={2} />
           </button>
         </>
       )}
 
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={images[activeIdx]}
-        alt={`${productName} — angle ${activeIdx + 1}`}
+      {/* Interactive Full-Screen Zoom & Pan Stage */}
+      <div
+        ref={stageRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[88dvh] max-w-[92vw] object-contain"
-      />
+        className={`relative flex h-full w-full touch-none items-center justify-center overflow-hidden ${
+          isZoomed
+            ? isDragging
+              ? "cursor-grabbing"
+              : "cursor-grab"
+            : "cursor-zoom-in"
+        }`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          ref={imgRef}
+          src={images[activeIdx]}
+          alt={`${productName} — angle ${activeIdx + 1}`}
+          draggable={false}
+          style={{
+            transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
+          }}
+          className={`max-h-[100dvh] max-w-[100vw] object-contain will-change-transform ${
+            isDragging
+              ? ""
+              : "transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          }`}
+        />
+      </div>
 
-      <span className="absolute bottom-5 font-sans text-xs font-medium tracking-[0.14em] text-white/80 tabular-nums">
-        {String(activeIdx + 1).padStart(2, "0")} /{" "}
-        {String(images.length).padStart(2, "0")}
-      </span>
-    </div>
+      {/* Bottom Hint & Dot Strip */}
+      <div className="pointer-events-none absolute right-0 bottom-0 left-0 z-20 flex flex-col items-center gap-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        {images.length > 1 && (
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {images.map((src, idx) => (
+              <button
+                key={`${src}-${idx}`}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleChangeImage(idx);
+                }}
+                aria-label={`View image ${idx + 1}`}
+                className={`h-1.5 rounded-full transition-all ${
+                  idx === activeIdx
+                    ? "w-5 bg-white"
+                    : "w-1.5 bg-white/35 hover:bg-white/60"
+                }`}
+              />
+            ))}
+          </div>
+        )}
+        <span className="rounded-full bg-black/50 px-3 py-1 font-sans text-[11px] font-medium tracking-[0.04em] text-white/75 backdrop-blur-xs">
+          {isZoomed
+            ? "Drag to pan · Double-tap to reset"
+            : "Double-tap to zoom"}
+        </span>
+      </div>
+    </motion.div>
   );
 }
 
@@ -790,9 +1046,15 @@ export function ProductDetail({
                 className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
               >
                 {images.map((src, idx) => (
-                  <div
+                  <button
                     key={`${src}-${idx}`}
-                    className="relative aspect-[4/4.4] max-h-[56dvh] w-full shrink-0 snap-center overflow-hidden bg-[#F6F6F6]"
+                    type="button"
+                    onClick={() => {
+                      setActiveImageIdx(idx);
+                      setIsLightboxOpen(true);
+                    }}
+                    aria-label={`View ${product.name} image ${idx + 1} full screen`}
+                    className="relative block aspect-[4/4.4] max-h-[56dvh] w-full shrink-0 cursor-zoom-in snap-center overflow-hidden bg-[#F6F6F6] p-0 text-left"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -804,9 +1066,13 @@ export function ProductDetail({
                         isSoldOut ? "opacity-70 grayscale" : ""
                       }`}
                     />
-                  </div>
+                  </button>
                 ))}
               </div>
+
+              <span className="pointer-events-none absolute bottom-3 left-3 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs">
+                <ZoomIn className="h-3.5 w-3.5" strokeWidth={2} />
+              </span>
 
               {images.length > 1 && (
                 <span className="pointer-events-none absolute right-3 bottom-3 z-20 bg-black/70 px-2.5 py-1 font-sans text-[10px] font-medium tracking-[0.12em] text-white tabular-nums backdrop-blur-xs">
@@ -1405,14 +1671,23 @@ export function ProductDetail({
         )}
       </AnimatePresence>
 
-      {/* Desktop Lightbox Zoom Modal */}
+      {/* Full-Screen Lightbox Zoom Modal (Mobile & Desktop) */}
       <AnimatePresence>
         {isLightboxOpen && (
           <ImageLightboxModal
             images={images}
             activeIdx={activeImageIdx}
             productName={product.name}
-            onSelect={setActiveImageIdx}
+            onSelect={(nextIdx) => {
+              setActiveImageIdx(nextIdx);
+              setMobileSlideIdx(nextIdx);
+              if (mobileCarouselRef.current) {
+                mobileCarouselRef.current.scrollTo({
+                  left: nextIdx * mobileCarouselRef.current.clientWidth,
+                  behavior: "instant",
+                });
+              }
+            }}
             onClose={() => setIsLightboxOpen(false)}
           />
         )}
