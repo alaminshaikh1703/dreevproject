@@ -5,19 +5,43 @@ export const loginSchema = z.object({
   password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
+const optionalPositiveInt = z.preprocess((val) => {
+  if (val === "" || val === null || val === undefined) return null;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return Math.round(num);
+}, z.number().int().min(1).nullable().optional());
+
+const optionalNonNegInt = z.preprocess((val) => {
+  if (val === "" || val === null || val === undefined) return null;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.round(num);
+}, z.number().int().min(0).nullable().optional());
+
+const roundedNonNegInt = z.preprocess((val) => {
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.round(num) : val;
+}, z.number().int().min(0));
+
+const roundedPositiveInt = z.preprocess((val) => {
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.round(num) : val;
+}, z.number().int().min(1, "Price must be greater than 0"));
+
 export const variantInputSchema = z.object({
   id: z.string().optional(),
   option1Value: z.string().trim().nullable().optional(),
   option2Value: z.string().trim().nullable().optional(),
   colorHex: z.string().trim().nullable().optional(),
   variantImage: z.string().trim().nullable().optional(),
-  sku: z.string().trim().min(2, "SKU is required"),
-  barcode: z.string().trim().min(2, "Barcode is required"),
-  costPrice: z.coerce.number().int().min(0).nullable().optional(),
-  regularPrice: z.coerce.number().int().min(1).nullable().optional(),
-  salePrice: z.coerce.number().int().min(1).nullable().optional(),
-  stock: z.coerce.number().int().min(0).default(0),
-  lowStockThreshold: z.coerce.number().int().min(0).default(3),
+  sku: z.string().trim().min(1, "SKU is required"),
+  barcode: z.string().trim().min(1, "Barcode is required"),
+  costPrice: optionalNonNegInt,
+  regularPrice: optionalPositiveInt,
+  salePrice: optionalPositiveInt,
+  stock: roundedNonNegInt.default(0),
+  lowStockThreshold: roundedNonNegInt.default(3),
   batchCode: z.string().trim().nullable().optional(),
   isActive: z.boolean().default(true),
 });
@@ -27,7 +51,8 @@ export const productInputSchema = z.object({
   slug: z
     .string()
     .trim()
-    .min(2)
+    .toLowerCase()
+    .min(2, "Slug must be at least 2 characters")
     .regex(/^[a-z0-9-]+$/, "Slug must be lowercase letters, numbers, hyphens"),
   description: z.string().trim().nullable().optional(),
   brand: z.string().trim().nullable().optional(),
@@ -35,9 +60,9 @@ export const productInputSchema = z.object({
   categoryId: z.string().min(1, "Category is required"),
   collectionId: z.string().nullable().optional(),
   batchCode: z.string().trim().nullable().optional(),
-  costPrice: z.coerce.number().int().min(0).default(0),
-  regularPrice: z.coerce.number().int().min(1, "Regular price must be > 0"),
-  salePrice: z.coerce.number().int().min(1).nullable().optional(),
+  costPrice: roundedNonNegInt.default(0),
+  regularPrice: roundedPositiveInt,
+  salePrice: optionalPositiveInt,
   images: z.array(z.string().trim().min(1)).default([]),
   colorImages: z
     .record(z.string(), z.array(z.string().trim().min(1)))

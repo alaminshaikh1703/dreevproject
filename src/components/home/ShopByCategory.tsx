@@ -197,7 +197,7 @@ export function ShopByCategory({
         {/* 5-Card Bento Grid: Mobile 1 Full-Width + 2x2 Grid | Desktop 2 Left + 1 Tall Center + 2 Right */}
         <div
           ref={gridRef}
-          className="grid grid-cols-2 gap-[3px] sm:gap-[2px] lg:grid-cols-3 lg:grid-rows-2"
+          className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3 lg:grid-rows-2 lg:gap-4"
         >
           {cards.map((card) => (
             <Link

@@ -182,7 +182,7 @@ export default function ShopCategoryPage({
       <Navbar />
       <main
         id="main-content"
-        className="pt-[calc(4.5rem+env(safe-area-inset-top,0px))]"
+        className="pt-[calc(2.75rem+env(safe-area-inset-top,0px))] sm:pt-[calc(3rem+env(safe-area-inset-top,0px))]"
       >
         <Suspense fallback={<ShopCategorySkeleton />}>
           <ShopCategoryContent params={params} />

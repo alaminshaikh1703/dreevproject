@@ -62,10 +62,7 @@ export const DEFAULT_CATALOG_STATE: CatalogQueryState = {
   q: "",
 };
 
-const CLOTHING_CATEGORIES: readonly StoreCategory[] = [
-  "Garments",
-  "Jerseys",
-];
+const CLOTHING_CATEGORIES: readonly StoreCategory[] = ["Garments"];
 
 const ACCESSORIES_CATEGORIES: readonly StoreCategory[] = [
   "Accessories",

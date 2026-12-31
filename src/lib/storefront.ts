@@ -117,7 +117,20 @@ function resolveColorHex(colorName: string, savedHex?: string | null): string {
 
 function normalizeStoreCategory(name: string): StoreCategory {
   const lower = name.toLowerCase();
-  if (lower.includes("sneaker") || lower.includes("shoe")) return "Sneakers";
+  if (
+    lower.includes("sneaker") ||
+    lower.includes("shoe") ||
+    lower.includes("slide") ||
+    lower.includes("sandal") ||
+    lower.includes("slipper") ||
+    lower.includes("footwear") ||
+    lower.includes("loafer") ||
+    lower.includes("boot") ||
+    lower.includes("heel") ||
+    lower.includes("clog")
+  ) {
+    return "Sneakers";
+  }
   if (lower.includes("jersey")) return "Jerseys";
   if (lower.includes("cap") || lower.includes("hat")) return "Caps";
   if (

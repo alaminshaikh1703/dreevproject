@@ -71,7 +71,10 @@ export async function POST(request: Request) {
       const variantMap = new Map(dbVariants.map((v) => [v.id, v]));
 
       const globalClaimedUnitIds = new Set<string>();
-      let subtotal = 0;
+      let regularSubtotal = 0;
+      let autoSaleDiscountTotal = 0;
+      let manualItemDiscountTotal = 0;
+      let netSubtotal = 0;
 
       const preparedItems: {
         variantId: string;
@@ -191,11 +194,20 @@ export async function POST(request: Request) {
         const unitCost = v.costPrice ?? v.product.costPrice;
         const effectiveRegular = v.regularPrice ?? v.product.regularPrice;
         const effectiveSale = v.salePrice ?? v.product.salePrice;
-        const basePrice = effectiveSale ?? effectiveRegular;
+        const hasCatalogSale =
+          effectiveSale !== null && effectiveSale < effectiveRegular;
+        const basePrice = hasCatalogSale ? effectiveSale : effectiveRegular;
+        const catalogSaleDiscountPerUnit = hasCatalogSale
+          ? effectiveRegular - effectiveSale
+          : 0;
         const perUnitDiscount = Math.min(basePrice, reqItem.itemDiscount ?? 0);
         const unitPrice = Math.max(0, basePrice - perUnitDiscount);
         const lineTotal = unitPrice * reqItem.quantity;
-        subtotal += lineTotal;
+
+        regularSubtotal += effectiveRegular * reqItem.quantity;
+        autoSaleDiscountTotal += catalogSaleDiscountPerUnit * reqItem.quantity;
+        manualItemDiscountTotal += perUnitDiscount * reqItem.quantity;
+        netSubtotal += lineTotal;
 
         preparedItems.push({
           variantId: v.id,
@@ -213,17 +225,20 @@ export async function POST(request: Request) {
         });
       }
 
-      // 2. Compute discount, VAT, total, paid & change strictly server-side
-      let discountAmount = 0;
+      // 2. Compute extra order discount, total discount, VAT, total, paid & change strictly server-side
+      let extraOrderDiscount = 0;
       if (data.discountType === "FLAT") {
-        discountAmount = Math.min(subtotal, data.discountValue);
+        extraOrderDiscount = Math.min(netSubtotal, data.discountValue);
       } else if (data.discountType === "PERCENT") {
-        discountAmount = Math.round(
-          (subtotal * Math.min(100, data.discountValue)) / 100
+        extraOrderDiscount = Math.round(
+          (netSubtotal * Math.min(100, data.discountValue)) / 100
         );
       }
 
-      const afterDiscount = Math.max(0, subtotal - discountAmount);
+      const discountAmount =
+        autoSaleDiscountTotal + manualItemDiscountTotal + extraOrderDiscount;
+      const subtotal = regularSubtotal;
+      const afterDiscount = Math.max(0, netSubtotal - extraOrderDiscount);
       const vatAmount = Math.round((afterDiscount * data.vatPercent) / 100);
       const total = afterDiscount + vatAmount;
 

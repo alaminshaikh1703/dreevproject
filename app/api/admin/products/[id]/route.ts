@@ -1,14 +1,23 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/src/lib/prisma";
 import { getAdminSession } from "@/src/lib/adminAuth";
 import { isFullAdmin } from "@/src/lib/adminRbac";
 import { productInputSchema } from "@/src/lib/adminValidators";
 import { revalidateStorefront } from "@/src/lib/revalidateStorefront";
+import { getSafeErrorMessage } from "@/src/lib/safeApiError";
 import {
   allocateBarcodePrefixInMemory,
   buildSerialUnitRows,
   removeAvailableUnits,
 } from "@/src/lib/serialBarcodes";
+
+function makeShortNumericBarcode(seed = 0) {
+  const yy = String(new Date().getFullYear()).slice(-2);
+  const rand = String(Math.floor(100000 + Math.random() * 899999));
+  const tail = String((Date.now() + seed) % 100).padStart(2, "0");
+  return `${yy}${rand}${tail}`;
+}
 
 export async function GET(
   _request: Request,
@@ -66,27 +75,85 @@ export async function PATCH(
 
     const parsed = productInputSchema.safeParse(body);
     if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const field = firstIssue?.path?.join(".");
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message ?? "Invalid product payload" },
+        {
+          error: firstIssue?.message
+            ? `${firstIssue.message}${field ? ` (${field})` : ""}`
+            : "Invalid product payload",
+        },
         { status: 400 }
       );
     }
 
     const canEditCost = isFullAdmin(session.role);
-    const { variants, costPrice: incomingCostPrice, ...restProductData } = parsed.data;
+    const {
+      variants,
+      colorImages,
+      costPrice: incomingCostPrice,
+      ...restProductData
+    } = parsed.data;
     const productData = canEditCost
       ? { ...restProductData, costPrice: incomingCostPrice }
       : restProductData;
 
-    // Preload all existing prefixes outside transaction for fast in-memory allocation
-    const allPrefixes = await prisma.productVariant.findMany({
-      where: { barcodePrefix: { not: null } },
-      select: { barcodePrefix: true },
-    });
+    const normalizedColorImages =
+      colorImages && Object.keys(colorImages).length > 0
+        ? Object.fromEntries(
+            Object.entries(colorImages)
+              .map(([k, arr]) => [k.trim(), arr.filter(Boolean)] as const)
+              .filter(([k, arr]) => k.length > 0 && arr.length > 0)
+          )
+        : null;
+
+    // Preload uniqueness sets outside transaction (prevents P2002 crashes on slug/SKU/barcode collisions)
+    const [categoryExists, slugCollision, allVariants] = await Promise.all([
+      prisma.category.findUnique({
+        where: { id: productData.categoryId },
+        select: { id: true },
+      }),
+      prisma.product.findFirst({
+        where: { slug: productData.slug, id: { not: id } },
+        select: { id: true },
+      }),
+      prisma.productVariant.findMany({
+        select: {
+          id: true,
+          productId: true,
+          sku: true,
+          barcode: true,
+          barcodePrefix: true,
+        },
+      }),
+    ]);
+
+    if (!categoryExists) {
+      return NextResponse.json(
+        { error: "Please select a valid category before saving." },
+        { status: 400 }
+      );
+    }
+
+    const uniqueSlug = slugCollision
+      ? `${productData.slug}-${String(Date.now()).slice(-4)}`
+      : productData.slug;
+
     const reservedPrefixes = new Set(
-      allPrefixes
+      allVariants
         .map((v) => v.barcodePrefix)
         .filter((p): p is string => Boolean(p))
+    );
+    // Track SKUs & barcodes owned by OTHER products so this product's own variants keep theirs
+    const usedSkus = new Set(
+      allVariants
+        .filter((v) => v.productId !== id)
+        .map((v) => v.sku.toUpperCase())
+    );
+    const usedBarcodes = new Set(
+      allVariants
+        .filter((v) => v.productId !== id)
+        .map((v) => v.barcode.toUpperCase())
     );
 
     const updated = await prisma.$transaction(
@@ -95,6 +162,11 @@ export async function PATCH(
           where: { productId: id },
           include: {
             _count: { select: { orderItems: true } },
+            units: {
+              orderBy: { serialNumber: "desc" },
+              take: 1,
+              select: { serialNumber: true },
+            },
           },
         });
         const byId = new Map(existingVariants.map((ev) => [ev.id, ev]));
@@ -106,15 +178,12 @@ export async function PATCH(
           where: { id },
           data: {
             ...productData,
+            slug: uniqueSlug,
             colorImages:
-              productData.colorImages &&
-              Object.keys(productData.colorImages).length > 0
-                ? Object.fromEntries(
-                    Object.entries(productData.colorImages)
-                      .map(([k, arr]) => [k.trim(), arr.filter(Boolean)] as const)
-                      .filter(([k, arr]) => k.length > 0 && arr.length > 0)
-                  )
-                : undefined,
+              normalizedColorImages &&
+              Object.keys(normalizedColorImages).length > 0
+                ? normalizedColorImages
+                : Prisma.DbNull,
             description: productData.description || null,
             brand: productData.brand || null,
             collectionId: productData.collectionId || null,
@@ -133,9 +202,25 @@ export async function PATCH(
           status: string;
         }[] = [];
 
-        for (const v of variants) {
+        for (let idx = 0; idx < variants.length; idx++) {
+          const v = variants[idx];
           const match =
             (v.id ? byId.get(v.id) : undefined) ?? bySku.get(v.sku.toUpperCase());
+
+          let safeSku = v.sku.trim();
+          if (!safeSku || usedSkus.has(safeSku.toUpperCase())) {
+            const suffix = String(Date.now()).slice(-4) + String(idx + 1);
+            safeSku = `${safeSku || "DRV-VAR"}-${suffix}`;
+          }
+          usedSkus.add(safeSku.toUpperCase());
+
+          let safeBarcode = v.barcode.trim();
+          if (!safeBarcode || usedBarcodes.has(safeBarcode.toUpperCase())) {
+            do {
+              safeBarcode = makeShortNumericBarcode(idx);
+            } while (usedBarcodes.has(safeBarcode.toUpperCase()));
+          }
+          usedBarcodes.add(safeBarcode.toUpperCase());
 
           if (match) {
             keptVariantIds.add(match.id);
@@ -143,7 +228,12 @@ export async function PATCH(
             const prefix =
               match.barcodePrefix ??
               allocateBarcodePrefixInMemory(reservedPrefixes);
-            const startSerial = Math.max(1, match.nextSerial);
+            const highestExistingSerial = match.units[0]?.serialNumber ?? 0;
+            const startSerial = Math.max(
+              1,
+              match.nextSerial,
+              highestExistingSerial + 1
+            );
             const nextSerial =
               stockDelta > 0 ? startSerial + stockDelta : startSerial;
 
@@ -154,8 +244,8 @@ export async function PATCH(
                 option2Value: v.option2Value || null,
                 colorHex: v.colorHex || null,
                 variantImage: v.variantImage || null,
-                sku: v.sku,
-                barcode: v.barcode,
+                sku: safeSku,
+                barcode: safeBarcode,
                 barcodePrefix: prefix,
                 nextSerial,
                 costPrice: canEditCost ? (v.costPrice ?? null) : match.costPrice,
@@ -190,8 +280,8 @@ export async function PATCH(
                 option2Value: v.option2Value || null,
                 colorHex: v.colorHex || null,
                 variantImage: v.variantImage || null,
-                sku: v.sku,
-                barcode: v.barcode,
+                sku: safeSku,
+                barcode: safeBarcode,
                 barcodePrefix,
                 nextSerial: Math.max(0, v.stock) + 1,
                 costPrice: canEditCost ? (v.costPrice ?? null) : null,
@@ -225,7 +315,10 @@ export async function PATCH(
 
         // Batch-insert all newly minted serialized units in one fast DB call
         if (batchNewUnitRows.length > 0) {
-          await tx.productUnit.createMany({ data: batchNewUnitRows });
+          await tx.productUnit.createMany({
+            data: batchNewUnitRows,
+            skipDuplicates: true,
+          });
         }
 
         // Safely handle removed variants without breaking order history
@@ -251,13 +344,18 @@ export async function PATCH(
     );
 
     revalidateStorefront([updated.slug]);
-    return NextResponse.json({ product: updated });
+    const safeUpdated = canEditCost
+      ? updated
+      : {
+          ...updated,
+          costPrice: 0,
+          variants: updated.variants.map((v) => ({ ...v, costPrice: null })),
+        };
+    return NextResponse.json({ product: safeUpdated });
   } catch (err) {
     console.error("[api/admin/products PATCH]", err);
-    return NextResponse.json(
-      { error: "Failed to update product" },
-      { status: 400 }
-    );
+    const message = getSafeErrorMessage(err, "Failed to update product.");
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }
 

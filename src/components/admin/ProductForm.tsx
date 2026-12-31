@@ -203,6 +203,65 @@ function getCategorySizePreset(categoryName: string): {
 }
 
 /**
+ * Pre-compresses large camera/phone photos client-side (max 1400px WebP/JPEG, ~150-250KB)
+ * before uploading to `/api/admin/upload` so shared hosting proxies (Hostnin/LiteSpeed/Nginx)
+ * never reject uploads with 413 Payload Too Large.
+ */
+async function compressImageFileForUpload(file: File): Promise<File> {
+  if (file.type === "image/gif" || file.size <= 450 * 1024) {
+    return file;
+  }
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve(file);
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => resolve(file);
+      img.onload = () => {
+        const MAX_DIM = 1400;
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          if (width >= height) {
+            height = Math.round((height * MAX_DIM) / width);
+            width = MAX_DIM;
+          } else {
+            width = Math.round((width * MAX_DIM) / height);
+            height = MAX_DIM;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || blob.size >= file.size) {
+              resolve(file);
+              return;
+            }
+            const baseName = file.name.replace(/\.[^.]+$/, "") || "photo";
+            resolve(
+              new File([blob], `${baseName}.webp`, { type: "image/webp" })
+            );
+          },
+          "image/webp",
+          0.82
+        );
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
  * Compresses an uploaded image client-side to a crisp JPEG data URL (max 900px)
  * so uploads NEVER fail on Vercel serverless even when Cloudinary isn't configured.
  */
@@ -700,8 +759,9 @@ export function ProductForm({
 
     try {
       for (const file of fileArr) {
+        const readyFile = await compressImageFileForUpload(file);
         const formData = new FormData();
-        formData.append("file", file);
+        formData.append("file", readyFile);
         const res = await fetch("/api/admin/upload", {
           method: "POST",
           body: formData,
@@ -712,6 +772,11 @@ export function ProductForm({
         } | null;
         if (res.ok && data?.url) {
           uploaded.push(data.url);
+        } else if (res.status === 401 || res.status === 403) {
+          setError(
+            data?.error || "Your admin session expired. Please sign in again."
+          );
+          return;
         } else {
           const dataUrl = await compressImageToDataUrl(file);
           uploaded.push(dataUrl);
@@ -868,18 +933,27 @@ export function ProductForm({
       ])
     );
 
+    const rawSlugCandidate = slugify(slug.trim() || name);
+    const safeSlug =
+      rawSlugCandidate.length >= 2
+        ? rawSlugCandidate
+        : `product-${String(Date.now()).slice(-6)}`;
+
     const payload = {
       name: name.trim(),
-      slug: (slug.trim() || slugify(name)).toLowerCase(),
+      slug: safeSlug,
       description: description.trim() || null,
       brand: brand.trim() || "DREEVV",
       gender,
       categoryId,
       collectionId: collectionId || null,
       batchCode: batchCode.trim() || null,
-      costPrice: Number(costPrice) || 0,
-      regularPrice: Number(regularPrice),
-      salePrice: salePrice ? Number(salePrice) : null,
+      costPrice: Math.max(0, Math.round(Number(costPrice) || 0)),
+      regularPrice: Math.round(Number(regularPrice)),
+      salePrice:
+        salePrice && Number(salePrice) > 0
+          ? Math.round(Number(salePrice))
+          : null,
       images: allUniqueImages,
       colorImages:
         Object.keys(compiledColorImages).length > 0 ? compiledColorImages : null,
@@ -901,17 +975,31 @@ export function ProductForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => null)) as {
         error?: string;
         product?: { id: string };
-      };
+      } | null;
 
       if (!res.ok) {
-        setError(data.error || "Could not save product.");
+        if (res.status === 401) {
+          setError("Your admin session expired. Please log in again.");
+        } else if (res.status === 413) {
+          setError(
+            "Request payload too large for server limit. Try uploading fewer or smaller photos."
+          );
+        } else if (res.status >= 502 && res.status <= 504) {
+          setError(
+            `Server temporarily unavailable (HTTP ${res.status}). Please retry in a few seconds.`
+          );
+        } else {
+          setError(
+            data?.error || `Could not save product (HTTP ${res.status}).`
+          );
+        }
         return;
       }
 
-      const createdId = data.product?.id ?? initial?.id ?? null;
+      const createdId = data?.product?.id ?? initial?.id ?? null;
       setSuccessMsg(
         isEdit ? "Product updated successfully." : "Product created successfully."
       );

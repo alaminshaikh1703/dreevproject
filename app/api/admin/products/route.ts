@@ -89,7 +89,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const { variants, colorImages, ...productData } = parsed.data;
+    const canEditCost = isFullAdmin(session.role);
+    const { variants, colorImages, costPrice: incomingCostPrice, ...restProductData } =
+      parsed.data;
+    const productData = {
+      ...restProductData,
+      costPrice: canEditCost ? incomingCostPrice : 0,
+    };
 
     // Normalize per-color images & ensure main product.images always has cover photos for cards/catalogs
     const normalizedColorImages: Record<string, string[]> | null =
@@ -178,7 +184,7 @@ export async function POST(request: Request) {
         barcode,
         barcodePrefix,
         nextSerial: Math.max(0, v.stock) + 1,
-        costPrice: v.costPrice ?? null,
+        costPrice: canEditCost ? (v.costPrice ?? null) : null,
         regularPrice:
           v.regularPrice && v.regularPrice !== productData.regularPrice
             ? v.regularPrice
@@ -231,7 +237,10 @@ export async function POST(request: Request) {
         );
 
         if (allUnitRows.length > 0) {
-          await tx.productUnit.createMany({ data: allUnitRows });
+          await tx.productUnit.createMany({
+            data: allUnitRows,
+            skipDuplicates: true,
+          });
         }
 
         return product;
@@ -240,7 +249,14 @@ export async function POST(request: Request) {
     );
 
     revalidateStorefront([created.slug]);
-    return NextResponse.json({ product: created }, { status: 201 });
+    const safeCreated = canEditCost
+      ? created
+      : {
+          ...created,
+          costPrice: 0,
+          variants: created.variants.map((v) => ({ ...v, costPrice: null })),
+        };
+    return NextResponse.json({ product: safeCreated }, { status: 201 });
   } catch (err) {
     console.error("[api/admin/products POST]", err);
     const message = getSafeErrorMessage(err, "Failed to save product.");

@@ -1,10 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, SlidersHorizontal, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { formatPrice, type StoreCategory } from "@/src/config/store";
 import type { Product } from "@/src/data/products";
 import {
@@ -29,6 +35,74 @@ import {
 import { EditorialProductCard } from "@/src/components/catalog/EditorialProductCard";
 
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+interface ShopHeroBannerSpec {
+  image: string;
+  mobileImage?: string;
+  objectPosition?: string;
+  subtitle: string;
+}
+
+const SHOP_HERO_BANNERS: Record<string, ShopHeroBannerSpec> = {
+  all: {
+    image: "/images/header%20images/banner-all_11zon.webp",
+    subtitle:
+      "Explore the complete DREEVV flagship lineup — master-grade sneakers, heavyweight garments, football jerseys, structured caps & everyday accessories.",
+  },
+  sneakers: {
+    image: "/images/header%20images/banner-sneakers_11zon.webp",
+    subtitle:
+      "Travis Scott, Jordan, Yeezy, New Balance 9060 / 2002R, ASICS, Onitsuka Tiger & slides — 3-point QC inspected.",
+  },
+  clothing: {
+    image: "/images/header%20images/banner-clothing_11zon.webp",
+    subtitle:
+      "480GSM heavyweight boxy fleece, structured matte technical outerwear, and 280GSM drop-shoulder tees designed to last.",
+  },
+  garments: {
+    image: "/images/header%20images/banner-clothing_11zon.webp",
+    subtitle:
+      "480GSM heavyweight boxy fleece, structured matte technical outerwear, and 280GSM drop-shoulder tees designed to last.",
+  },
+  jerseys: {
+    image: "/images/header%20images/banner-jerseys_11zon.webp",
+    subtitle:
+      "Breathable jacquard-knit matchday club kits, ribbed heritage collars, and archival terrace silhouettes built for everyday styling.",
+  },
+  accessories: {
+    image: "/images/header%20images/banner-accessories_11zon.webp",
+    subtitle:
+      "Structured headwear, bags, belts, sunglasses, and everyday sneaker care essentials curated for daily rotation.",
+  },
+  caps: {
+    image: "/images/header%20images/banner-accessories_11zon.webp",
+    subtitle:
+      "Structured 6-panel twill caps, heritage headwear, and everyday hardware crafted for clean streetwear styling.",
+  },
+  new: {
+    image: "/images/header%20images/banner-new_11zon.webp",
+    mobileImage: "/images/header%20images/card-new.jpg",
+    objectPosition: "object-[center_18%] sm:object-[center_20%]",
+    subtitle:
+      "Discover our latest Drop 01 flagship landings — grail sneakers, heavyweight fleece, matchday jerseys, and accessories.",
+  },
+  sale: {
+    image: "/images/header%20images/banner-sale_11zon.webp",
+    mobileImage: "/images/header%20images/card-sale.jpg",
+    objectPosition: "object-[center_35%] sm:object-[center_38%]",
+    subtitle:
+      "Limited-time studio archive pricing across master-grade sneakers, slides, garments, and 3-point QC inspected essentials.",
+  },
+};
+
+function resolveShopHeroBanner(state: CatalogQueryState): ShopHeroBannerSpec {
+  if (state.category !== "all" && SHOP_HERO_BANNERS[state.category]) {
+    return SHOP_HERO_BANNERS[state.category];
+  }
+  if (state.collection === "sale") return SHOP_HERO_BANNERS.sale;
+  if (state.collection === "new") return SHOP_HERO_BANNERS.new;
+  return SHOP_HERO_BANNERS.all;
+}
 
 interface UnderlineTabSpec {
   id: string;
@@ -673,6 +747,33 @@ export function ShopCatalogView({
     });
   }, [allProducts, state.gender]);
 
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const [canScrollTabsLeft, setCanScrollTabsLeft] = useState(false);
+  const [canScrollTabsRight, setCanScrollTabsRight] = useState(false);
+
+  const syncTabScrollIndicators = useCallback(() => {
+    const el = tablistRef.current;
+    if (!el) return;
+    setCanScrollTabsLeft(el.scrollLeft > 4);
+    setCanScrollTabsRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    syncTabScrollIndicators();
+    window.addEventListener("resize", syncTabScrollIndicators);
+    return () => window.removeEventListener("resize", syncTabScrollIndicators);
+  }, [syncTabScrollIndicators, visibleCategoryTabs]);
+
+  const scrollCategoryTabs = (direction: "left" | "right") => {
+    const el = tablistRef.current;
+    if (!el) return;
+    const step = Math.max(140, Math.round(el.clientWidth * 0.65));
+    el.scrollBy({
+      left: direction === "right" ? step : -step,
+      behavior: "smooth",
+    });
+  };
+
   // Real category options for the Filter & Sort drawer
   const availableCategoryOptions = useMemo(() => {
     return CATEGORY_FILTER_OPTIONS.filter((opt) => {
@@ -795,6 +896,8 @@ export function ShopCatalogView({
   };
 
   const catalogTitle = getCatalogTitle(state);
+  const activeHeroBanner = resolveShopHeroBanner(state);
+  const prefersReducedMotion = useReducedMotion();
 
   // Build contextual breadcrumb segments (e.g., Home / Men / Sneakers)
   const breadcrumbSegments = useMemo(() => {
@@ -840,41 +943,80 @@ export function ShopCatalogView({
 
   return (
     <div className="w-full overflow-x-clip bg-[#FFFFFF] pb-[calc(5rem+env(safe-area-inset-bottom,0px))] text-[#111111] md:pb-24">
-      <div className="mx-auto w-full max-w-[1680px] px-3 pt-4 sm:px-6 md:px-10 md:pt-7">
-        {/* Clean Minimal Breadcrumbs & Category Title */}
-        <header className="pb-4">
+      {/* Full-Bleed Editorial Category Hero Banner (Matches ripty.vercel.app/shop) */}
+      <header className="relative h-[176px] w-full overflow-hidden bg-[#161618] sm:h-[245px] md:h-[290px] lg:h-[355px] xl:h-[385px]">
+        <AnimatePresence mode="sync" initial={false}>
+          <motion.div
+            key={activeHeroBanner.image}
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.28, ease: EASE_OUT }}
+            className="absolute inset-0 h-full w-full"
+          >
+            <picture className="block h-full w-full">
+              {activeHeroBanner.mobileImage && (
+                <source
+                  media="(max-width: 639px)"
+                  srcSet={activeHeroBanner.mobileImage}
+                />
+              )}
+              <img
+                src={activeHeroBanner.image}
+                alt={catalogTitle}
+                className={`h-full w-full object-cover ${
+                  activeHeroBanner.objectPosition ?? "object-center"
+                }`}
+              />
+            </picture>
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Left-to-Right Editorial Scrim Overlay */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/68 via-black/28 to-transparent sm:from-black/70 sm:via-black/34 sm:to-black/10"
+        />
+
+        {/* Hero Foreground: Top Breadcrumb + Bottom-Left Title & Subtitle */}
+        <div className="relative z-10 mx-auto flex h-full w-full max-w-[1680px] flex-col justify-between px-3.5 py-3 sm:px-8 sm:py-6 md:px-12 lg:py-8">
           <nav
             aria-label="Breadcrumb"
-            className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[12px] text-[#767677]"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[11.5px] text-white/80"
           >
             <button
               type="button"
               onClick={handleBack}
-              className="mr-1.5 inline-flex items-center gap-1 font-medium text-[#111111] underline underline-offset-4 transition-colors hover:text-[#E11D2E]"
+              className="mr-1.5 inline-flex items-center gap-1 font-medium text-white underline underline-offset-4 transition-colors hover:text-[#FF6B78]"
             >
               <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.8} />
               <span>Back</span>
             </button>
 
-            <Link href="/" className="transition-colors hover:text-[#111111]">
+            <Link href="/" className="transition-colors hover:text-white">
               Home
             </Link>
 
             {breadcrumbSegments.map((seg, idx) => {
               const isLast = idx === breadcrumbSegments.length - 1;
               return (
-                <span key={`${seg.label}-${idx}`} className="inline-flex items-center gap-2">
-                  <span aria-hidden="true">/</span>
+                <span
+                  key={`${seg.label}-${idx}`}
+                  className="inline-flex items-center gap-2"
+                >
+                  <span aria-hidden="true" className="text-white/50">
+                    /
+                  </span>
                   {seg.onClick && !isLast ? (
                     <button
                       type="button"
                       onClick={seg.onClick}
-                      className="transition-colors hover:text-[#111111]"
+                      className="transition-colors hover:text-white"
                     >
                       {seg.label}
                     </button>
                   ) : (
-                    <span className={isLast ? "text-[#111111]" : ""}>
+                    <span className={isLast ? "font-medium text-white" : ""}>
                       {seg.label}
                     </span>
                   )}
@@ -883,58 +1025,122 @@ export function ShopCatalogView({
             })}
           </nav>
 
-          <h1 className="font-sans text-[24px] leading-tight font-bold tracking-[-0.02em] text-[#111111] uppercase sm:text-[32px]">
-            {catalogTitle}
-            <sup className="ml-1.5 align-super font-sans text-[12px] font-medium text-[#767677] tabular-nums sm:text-[13px]">
-              {filteredProducts.length}
-            </sup>
-          </h1>
-        </header>
+          <div className="max-w-[520px] pb-0.5 sm:pb-3">
+            <h1 className="font-sans text-[22px] leading-[1.12] font-light tracking-[-0.02em] text-white sm:text-[34px] lg:text-[40px]">
+              {catalogTitle}
+              <sup className="ml-1.5 align-super font-sans text-[11px] font-normal text-white/75 tabular-nums sm:ml-2 sm:text-[13px]">
+                {filteredProducts.length}
+              </sup>
+            </h1>
+            <p className="mt-1 line-clamp-2 max-w-[300px] font-sans text-[11.5px] leading-[1.45] font-normal text-white/88 sm:mt-2.5 sm:line-clamp-3 sm:max-w-none sm:text-[13.5px] sm:leading-[1.55]">
+              {activeHeroBanner.subtitle}
+            </p>
+          </div>
+        </div>
+      </header>
 
+      <div className="mx-auto w-full max-w-[1680px] px-3 pt-4 sm:px-6 sm:pt-6 md:px-10">
         {/* Horizontal Underline Sub-Category Tabs + Right-Aligned Filter & Sort Button */}
-        <div className="flex items-end justify-between gap-3 border-b border-black/10">
-          <div
-            role="tablist"
-            aria-label="Category tabs"
-            className="no-scrollbar -mb-px flex flex-1 items-center gap-5 overflow-x-auto sm:gap-7"
-          >
-            {visibleCategoryTabs.map((tab) => {
-              const isActive =
-                state.category === tab.category &&
-                state.collection === tab.collection;
-              return (
+        <div className="flex items-end justify-between gap-2 border-b border-black/10 sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-end gap-1.5">
+            {canScrollTabsLeft && (
+              <div className="shrink-0 pb-2">
                 <button
-                  key={tab.id}
                   type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() =>
-                    updateStateAndUrl((prev) => ({
-                      ...prev,
-                      category: tab.category,
-                      collection: tab.collection,
-                      sub: "All",
-                    }))
-                  }
-                  className={`relative shrink-0 border-b-2 pb-3 font-sans text-[13.5px] whitespace-nowrap transition-colors duration-150 ${
-                    isActive
-                      ? "border-[#111111] font-semibold text-[#111111]"
-                      : tab.accent
-                        ? "border-transparent font-medium text-[#E11D2E] hover:border-[#E11D2E]/50"
-                        : "border-transparent font-medium text-[#767677] hover:text-[#111111]"
-                  }`}
+                  onClick={() => scrollCategoryTabs("left")}
+                  aria-label="Scroll categories left"
+                  className="relative flex h-9 w-8 items-center justify-center rounded-none border border-black/15 bg-[#FFFFFF] text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[transform,border-color,background-color,color] duration-150 ease-out before:absolute before:-inset-1 hover:border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] active:scale-[0.95]"
                 >
-                  {tab.label}
+                  <ChevronLeft
+                    className="h-4 w-4 -translate-x-[0.5px]"
+                    strokeWidth={2}
+                  />
                 </button>
-              );
-            })}
+              </div>
+            )}
+
+            <div className="relative min-w-0 flex-1 overflow-hidden">
+              {canScrollTabsLeft && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 z-10 w-5 bg-gradient-to-r from-[#FFFFFF] to-transparent"
+                />
+              )}
+
+              <div
+                ref={tablistRef}
+                onScroll={syncTabScrollIndicators}
+                role="tablist"
+                aria-label="Category tabs"
+                className="no-scrollbar -mb-px flex items-center gap-5 overflow-x-auto scroll-smooth sm:gap-7"
+              >
+                {visibleCategoryTabs.map((tab) => {
+                  const isActive =
+                    state.category === tab.category &&
+                    state.collection === tab.collection;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={(e) => {
+                        e.currentTarget.scrollIntoView({
+                          behavior: "smooth",
+                          inline: "center",
+                          block: "nearest",
+                        });
+                        updateStateAndUrl((prev) => ({
+                          ...prev,
+                          category: tab.category,
+                          collection: tab.collection,
+                          sub: "All",
+                        }));
+                      }}
+                      className={`relative shrink-0 border-b-2 pb-3 font-sans text-[13.5px] whitespace-nowrap transition-[color,border-color] duration-150 ${
+                        isActive
+                          ? "border-[#111111] font-semibold text-[#111111]"
+                          : tab.accent
+                            ? "border-transparent font-medium text-[#E11D2E] hover:border-[#E11D2E]/50"
+                            : "border-transparent font-medium text-[#767677] hover:text-[#111111]"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {canScrollTabsRight && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-[#FFFFFF] to-transparent"
+                />
+              )}
+            </div>
+
+            {canScrollTabsRight && (
+              <div className="shrink-0 pb-2">
+                <button
+                  type="button"
+                  onClick={() => scrollCategoryTabs("right")}
+                  aria-label="More categories"
+                  className="relative flex h-9 w-8 items-center justify-center rounded-none border border-black/15 bg-[#FFFFFF] text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[transform,border-color,background-color,color] duration-150 ease-out before:absolute before:-inset-1 hover:border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] active:scale-[0.95]"
+                >
+                  <ChevronRight
+                    className="h-4 w-4 translate-x-[0.5px]"
+                    strokeWidth={2}
+                  />
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="shrink-0 pb-2">
             <button
               type="button"
               onClick={openFilterModal}
-              className="inline-flex h-9 items-center gap-2 rounded-none border border-[#111111] bg-[#FFFFFF] px-3.5 font-sans text-[12px] font-semibold tracking-[0.06em] text-[#111111] uppercase transition-colors duration-150 hover:bg-[#111111] hover:text-[#FFFFFF] active:scale-[0.98]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-none border border-[#111111] bg-[#FFFFFF] px-2.5 font-sans text-[11px] font-semibold tracking-[0.06em] text-[#111111] uppercase transition-[transform,background-color,color] duration-150 hover:bg-[#111111] hover:text-[#FFFFFF] active:scale-[0.96] sm:gap-2 sm:px-3.5 sm:text-[12px]"
             >
               <span>Filter &amp; Sort</span>
               <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.9} />

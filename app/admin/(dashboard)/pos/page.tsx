@@ -63,6 +63,22 @@ interface PosCartLine extends PosVariant {
 const CART_STORAGE_KEY = "dreevv_pos_cart_v2";
 const POS_PAGE_SIZE = 48;
 
+function getVariantDiscountInfo(v: {
+  unitPrice: number;
+  regularPrice?: number;
+  salePrice?: number | null;
+}) {
+  const regular =
+    v.regularPrice && v.regularPrice > 0 ? v.regularPrice : v.unitPrice;
+  const hasSale = regular > v.unitPrice;
+  const saleDiscountPerUnit = hasSale ? regular - v.unitPrice : 0;
+  const discountPct =
+    hasSale && regular > 0
+      ? Math.round(((regular - v.unitPrice) / regular) * 100)
+      : 0;
+  return { regular, hasSale, saleDiscountPerUnit, discountPct };
+}
+
 function playTone(type: "ok" | "err", muted: boolean) {
   if (muted || typeof window === "undefined") return;
   try {
@@ -436,18 +452,30 @@ export default function AdminPosPage() {
     catalogScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Totals
+  // Totals (automatically surfaces product-level website sale discounts so cashier never double-discounts)
   const totalItemCount = cart.reduce((s, i) => s + i.quantity, 0);
-  const subtotal = cart.reduce(
+  const regularSubtotal = cart.reduce((s, i) => {
+    const { regular } = getVariantDiscountInfo(i);
+    return s + regular * i.quantity;
+  }, 0);
+  const autoProductDiscount = cart.reduce((s, i) => {
+    const { saleDiscountPerUnit } = getVariantDiscountInfo(i);
+    return s + saleDiscountPerUnit * i.quantity;
+  }, 0);
+  const manualItemDiscount = cart.reduce(
+    (s, i) => s + Math.min(i.unitPrice, i.itemDiscount) * i.quantity,
+    0
+  );
+  const netSubtotal = cart.reduce(
     (s, i) => s + Math.max(0, i.unitPrice - i.itemDiscount) * i.quantity,
     0
   );
   const discNum = Number(discountValue) || 0;
-  const discountAmount =
+  const extraOrderDiscount =
     discountType === "FLAT"
-      ? Math.min(subtotal, discNum)
-      : Math.round((subtotal * Math.min(100, discNum)) / 100);
-  const afterDiscount = Math.max(0, subtotal - discountAmount);
+      ? Math.min(netSubtotal, discNum)
+      : Math.round((netSubtotal * Math.min(100, discNum)) / 100);
+  const afterDiscount = Math.max(0, netSubtotal - extraOrderDiscount);
   const vatAmount = Math.round(
     (afterDiscount * (Number(vatPercent) || 0)) / 100
   );
@@ -801,6 +829,20 @@ export default function AdminPosPage() {
                       <span className="font-semibold text-[#111111] tabular-nums">
                         {formatPrice(inspected.variant.unitPrice)}
                       </span>
+                      {(() => {
+                        const disc = getVariantDiscountInfo(inspected.variant);
+                        if (!disc.hasSale) return null;
+                        return (
+                          <>
+                            <span className="text-[12px] text-[#9CA3AF] line-through tabular-nums">
+                              {formatPrice(disc.regular)}
+                            </span>
+                            <span className="rounded-full bg-[#FFF1F2] px-2 py-0.5 text-[11px] font-semibold text-[#E11D2E] tabular-nums">
+                              -{disc.discountPct}% Sale
+                            </span>
+                          </>
+                        );
+                      })()}
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
                           inspected.variant.stock <= 3
@@ -1010,9 +1052,25 @@ export default function AdminPosPage() {
                       </div>
 
                       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#ECEEF2]/80 pt-2.5">
-                        <span className="font-sans text-[14px] font-semibold text-[#111111] tabular-nums">
-                          {formatPrice(v.unitPrice)}
-                        </span>
+                        <div className="flex flex-wrap items-baseline gap-1.5">
+                          <span className="font-sans text-[14px] font-semibold text-[#111111] tabular-nums">
+                            {formatPrice(v.unitPrice)}
+                          </span>
+                          {(() => {
+                            const disc = getVariantDiscountInfo(v);
+                            if (!disc.hasSale) return null;
+                            return (
+                              <>
+                                <span className="font-sans text-[11.5px] text-[#9CA3AF] line-through tabular-nums">
+                                  {formatPrice(disc.regular)}
+                                </span>
+                                <span className="rounded bg-[#FFF1F2] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#E11D2E] tabular-nums">
+                                  -{disc.discountPct}%
+                                </span>
+                              </>
+                            );
+                          })()}
+                        </div>
                         <button
                           type="button"
                           disabled={isOut}
@@ -1115,8 +1173,11 @@ export default function AdminPosPage() {
               </div>
             ) : (
               cart.map((item) => {
+                const { regular, hasSale, saleDiscountPerUnit, discountPct } =
+                  getVariantDiscountInfo(item);
                 const netUnit = Math.max(0, item.unitPrice - item.itemDiscount);
                 const lineTotal = netUnit * item.quantity;
+                const regularLineTotal = regular * item.quantity;
                 const isFlashed = flashedVariantId === item.id;
 
                 return (
@@ -1144,9 +1205,15 @@ export default function AdminPosPage() {
                             <span className="font-mono text-[11px] text-[#9CA3AF]">
                               {item.barcode}
                             </span>
+                            {hasSale && (
+                              <span className="rounded-md bg-[#FFF1F2] px-2 py-0.5 text-[11px] font-semibold text-[#E11D2E] tabular-nums">
+                                -{discountPct}% Sale (-
+                                {formatPrice(saleDiscountPerUnit * item.quantity)})
+                              </span>
+                            )}
                             {item.itemDiscount > 0 && (
-                              <span className="rounded-md bg-[#FFF1F2] px-2 py-0.5 text-[11px] font-medium text-[#E11D2E] tabular-nums">
-                                -{formatPrice(item.itemDiscount)}
+                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 tabular-nums">
+                                Extra -{formatPrice(item.itemDiscount * item.quantity)}
                               </span>
                             )}
                           </div>
@@ -1203,7 +1270,12 @@ export default function AdminPosPage() {
                           </button>
                         </div>
 
-                        <div className="text-right">
+                        <div className="flex items-baseline gap-1.5 text-right">
+                          {regularLineTotal > lineTotal && (
+                            <span className="font-mono text-[11px] text-[#9CA3AF] line-through tabular-nums">
+                              {formatPrice(regularLineTotal)}
+                            </span>
+                          )}
                           <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
                             {formatPrice(lineTotal)}
                           </span>
@@ -1223,7 +1295,7 @@ export default function AdminPosPage() {
               {/* Direct Discount Row */}
               <div className="flex items-center gap-2">
                 <span className="shrink-0 font-sans text-[12px] font-medium text-[#6B7280]">
-                  {"Discount"}
+                  {autoProductDiscount > 0 ? "Extra Disc" : "Discount"}
                 </span>
                 <div className="inline-flex shrink-0 rounded-lg border border-[#ECEEF2] bg-[#F6F7F9] p-0.5 text-[11px] font-medium">
                   <button
@@ -1273,6 +1345,13 @@ export default function AdminPosPage() {
                 </button>
               </div>
 
+              {autoProductDiscount > 0 && extraOrderDiscount > 0 && (
+                <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 font-sans text-[11px] font-medium text-amber-800">
+                  Product sale discount ({formatPrice(autoProductDiscount)}) is
+                  already applied. Extra discount stacks on top.
+                </p>
+              )}
+
               {extrasOpen && (
                 <div className="grid grid-cols-2 gap-2 border-t border-[#ECEEF2] pt-2">
                   <input
@@ -1298,14 +1377,30 @@ export default function AdminPosPage() {
               <div className="flex justify-between text-[#6B7280]">
                 <span>Subtotal</span>
                 <span className="font-medium text-[#111111] tabular-nums">
-                  {formatPrice(subtotal)}
+                  {formatPrice(regularSubtotal)}
                 </span>
               </div>
-              {discountAmount > 0 && (
+              {autoProductDiscount > 0 && (
                 <div className="flex justify-between text-[#E11D2E]">
-                  <span>Discount</span>
+                  <span>Product Discount (Auto)</span>
                   <span className="font-medium tabular-nums">
-                    -{formatPrice(discountAmount)}
+                    -{formatPrice(autoProductDiscount)}
+                  </span>
+                </div>
+              )}
+              {manualItemDiscount > 0 && (
+                <div className="flex justify-between text-[#E11D2E]">
+                  <span>Item Discount</span>
+                  <span className="font-medium tabular-nums">
+                    -{formatPrice(manualItemDiscount)}
+                  </span>
+                </div>
+              )}
+              {extraOrderDiscount > 0 && (
+                <div className="flex justify-between text-[#E11D2E]">
+                  <span>Extra Discount</span>
+                  <span className="font-medium tabular-nums">
+                    -{formatPrice(extraOrderDiscount)}
                   </span>
                 </div>
               )}

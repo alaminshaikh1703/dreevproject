@@ -203,27 +203,53 @@ export function HeroSection({ isRevealed, liveHero }: HeroSectionProps) {
               </motion.span>
             </span>
 
-            {/* "STYLE" — Crisp White shifting to Crimson Red on Hover */}
-            <motion.span
-              initial={
-                prefersReducedMotion
-                  ? { clipPath: "inset(0% 0% 0% 0%)" }
-                  : { clipPath: "inset(100% 0% 0% 0%)" }
-              }
-              animate={{
-                clipPath: shouldAnimateIn
-                  ? "inset(0% 0% 0% 0%)"
-                  : "inset(100% 0% 0% 0%)",
-              }}
-              transition={{
-                duration: 0.72,
-                delay: prefersReducedMotion ? 0 : 0.22,
-                ease: HERO_EASE,
-              }}
-              className="inline-block align-top text-[#FFFFFF] transition-colors duration-300 group-hover/hero:text-[#E11D2E]"
-            >
-              STYLE
-            </motion.span>
+            {/* "STYLE" — Matching 50/50 Horizontal Split (Top #FFFFFF -> Crimson on Hover / Bottom #F2EFE9 mix-blend-difference) */}
+            <span className="relative inline-block align-top">
+              {/* Top 50%: Crisp Pure White shifting to Crimson Red on Hover */}
+              <motion.span
+                initial={
+                  prefersReducedMotion
+                    ? { clipPath: "inset(0% 0% 50% 0%)" }
+                    : { clipPath: "inset(50% 0% 50% 0%)" }
+                }
+                animate={{
+                  clipPath: shouldAnimateIn
+                    ? "inset(0% 0% 50% 0%)"
+                    : "inset(50% 0% 50% 0%)",
+                }}
+                transition={{
+                  duration: 0.72,
+                  delay: prefersReducedMotion ? 0 : 0.22,
+                  ease: HERO_EASE,
+                }}
+                className="block text-[#FFFFFF] transition-colors duration-300 group-hover/hero:text-[#E11D2E]"
+              >
+                STYLE
+              </motion.span>
+
+              {/* Bottom 50%: #F2EFE9 with Direct mix-blend-difference Over Live <video> */}
+              <motion.span
+                aria-hidden="true"
+                initial={
+                  prefersReducedMotion
+                    ? { clipPath: "inset(50% 0% 0% 0%)" }
+                    : { clipPath: "inset(100% 0% 0% 0%)" }
+                }
+                animate={{
+                  clipPath: shouldAnimateIn
+                    ? "inset(50% 0% 0% 0%)"
+                    : "inset(100% 0% 0% 0%)",
+                }}
+                transition={{
+                  duration: 0.72,
+                  delay: prefersReducedMotion ? 0 : 0.22,
+                  ease: HERO_EASE,
+                }}
+                className="pointer-events-none absolute inset-0 block text-[#F2EFE9] mix-blend-difference"
+              >
+                STYLE
+              </motion.span>
+            </span>
 
             {/* Crimson Red Tilted Pill Sticker Next to STYLE */}
             <motion.sup
