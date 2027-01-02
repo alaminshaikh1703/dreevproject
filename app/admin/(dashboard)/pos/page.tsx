@@ -147,8 +147,10 @@ export default function AdminPosPage() {
   // Checkout state (customer fields strictly optional)
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [discountType, setDiscountType] = useState<"FLAT" | "PERCENT">("FLAT");
-  const [discountValue, setDiscountValue] = useState("0");
+  const [manualDiscount, setManualDiscount] = useState<{
+    type: "FLAT" | "PERCENT";
+    value: string;
+  } | null>(null);
   const [vatPercent, setVatPercent] = useState("0");
   const [paymentMethod, setPaymentMethod] = useState<
     "CASH" | "BKASH" | "NAGAD" | "CARD" | "SPLIT"
@@ -452,7 +454,7 @@ export default function AdminPosPage() {
     catalogScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Totals (automatically surfaces product-level website sale discounts so cashier never double-discounts)
+  // Totals: bill from regularPrice and auto-fill the editable Discount field with website sale %
   const totalItemCount = cart.reduce((s, i) => s + i.quantity, 0);
   const regularSubtotal = cart.reduce((s, i) => {
     const { regular } = getVariantDiscountInfo(i);
@@ -462,20 +464,38 @@ export default function AdminPosPage() {
     const { saleDiscountPerUnit } = getVariantDiscountInfo(i);
     return s + saleDiscountPerUnit * i.quantity;
   }, 0);
-  const manualItemDiscount = cart.reduce(
-    (s, i) => s + Math.min(i.unitPrice, i.itemDiscount) * i.quantity,
-    0
-  );
-  const netSubtotal = cart.reduce(
-    (s, i) => s + Math.max(0, i.unitPrice - i.itemDiscount) * i.quantity,
-    0
+  const autoSuggestedPct =
+    regularSubtotal > 0 && autoProductDiscount > 0
+      ? Math.round((autoProductDiscount / regularSubtotal) * 100)
+      : 0;
+
+  const discountType: "FLAT" | "PERCENT" =
+    manualDiscount !== null
+      ? manualDiscount.type
+      : autoSuggestedPct > 0
+        ? "PERCENT"
+        : "FLAT";
+  const discountValue: string =
+    manualDiscount !== null
+      ? manualDiscount.value
+      : autoSuggestedPct > 0
+        ? String(autoSuggestedPct)
+        : "0";
+
+  const manualItemDiscount = cart.reduce((s, i) => {
+    const { regular } = getVariantDiscountInfo(i);
+    return s + Math.min(regular, i.itemDiscount) * i.quantity;
+  }, 0);
+  const subtotalAfterItemDisc = Math.max(
+    0,
+    regularSubtotal - manualItemDiscount
   );
   const discNum = Number(discountValue) || 0;
-  const extraOrderDiscount =
+  const orderDiscountAmount =
     discountType === "FLAT"
-      ? Math.min(netSubtotal, discNum)
-      : Math.round((netSubtotal * Math.min(100, discNum)) / 100);
-  const afterDiscount = Math.max(0, netSubtotal - extraOrderDiscount);
+      ? Math.min(subtotalAfterItemDisc, discNum)
+      : Math.round((subtotalAfterItemDisc * Math.min(100, discNum)) / 100);
+  const afterDiscount = Math.max(0, subtotalAfterItemDisc - orderDiscountAmount);
   const vatAmount = Math.round(
     (afterDiscount * (Number(vatPercent) || 0)) / 100
   );
@@ -546,6 +566,7 @@ export default function AdminPosPage() {
           customerPhone: customerPhone.trim() || undefined,
           discountType: discNum > 0 ? discountType : null,
           discountValue: discNum,
+          useRegularPricing: true,
           vatPercent: Number(vatPercent) || 0,
           paymentMethod,
           paymentRef: paymentRef.trim() || undefined,
@@ -575,7 +596,7 @@ export default function AdminPosPage() {
       setInspected(null);
       setCustomerName("");
       setCustomerPhone("");
-      setDiscountValue("0");
+      setManualDiscount(null);
       setVatPercent("0");
       setPaymentRef("");
       setCashTendered("");
@@ -1148,6 +1169,7 @@ export default function AdminPosPage() {
                 onClick={() => {
                   setCart([]);
                   setInspected(null);
+                  setManualDiscount(null);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#ECEEF2] bg-white px-3 py-1.5 font-sans text-[11px] font-semibold text-[#6B7280] transition-colors hover:border-[#E11D2E] hover:text-[#E11D2E]"
               >
@@ -1173,11 +1195,10 @@ export default function AdminPosPage() {
               </div>
             ) : (
               cart.map((item) => {
-                const { regular, hasSale, saleDiscountPerUnit, discountPct } =
+                const { regular, hasSale, discountPct } =
                   getVariantDiscountInfo(item);
-                const netUnit = Math.max(0, item.unitPrice - item.itemDiscount);
+                const netUnit = Math.max(0, regular - item.itemDiscount);
                 const lineTotal = netUnit * item.quantity;
-                const regularLineTotal = regular * item.quantity;
                 const isFlashed = flashedVariantId === item.id;
 
                 return (
@@ -1207,13 +1228,12 @@ export default function AdminPosPage() {
                             </span>
                             {hasSale && (
                               <span className="rounded-md bg-[#FFF1F2] px-2 py-0.5 text-[11px] font-semibold text-[#E11D2E] tabular-nums">
-                                -{discountPct}% Sale (-
-                                {formatPrice(saleDiscountPerUnit * item.quantity)})
+                                Web -{discountPct}%
                               </span>
                             )}
                             {item.itemDiscount > 0 && (
                               <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 tabular-nums">
-                                Extra -{formatPrice(item.itemDiscount * item.quantity)}
+                                -{formatPrice(item.itemDiscount * item.quantity)}
                               </span>
                             )}
                           </div>
@@ -1270,12 +1290,7 @@ export default function AdminPosPage() {
                           </button>
                         </div>
 
-                        <div className="flex items-baseline gap-1.5 text-right">
-                          {regularLineTotal > lineTotal && (
-                            <span className="font-mono text-[11px] text-[#9CA3AF] line-through tabular-nums">
-                              {formatPrice(regularLineTotal)}
-                            </span>
-                          )}
+                        <div className="text-right">
                           <span className="font-mono text-xs font-bold text-[#111111] tabular-nums">
                             {formatPrice(lineTotal)}
                           </span>
@@ -1292,15 +1307,17 @@ export default function AdminPosPage() {
           <div className="mt-auto shrink-0 space-y-2.5 pt-3">
             {/* Inline Discount + Optional Customer Toggle (No Dropdowns!) */}
             <div className="space-y-2 rounded-2xl border border-[#ECEEF2] bg-white p-3">
-              {/* Direct Discount Row */}
+              {/* Direct Discount Row (Auto-filled from website sale %, fully editable) */}
               <div className="flex items-center gap-2">
                 <span className="shrink-0 font-sans text-[12px] font-medium text-[#6B7280]">
-                  {autoProductDiscount > 0 ? "Extra Disc" : "Discount"}
+                  Discount
                 </span>
                 <div className="inline-flex shrink-0 rounded-lg border border-[#ECEEF2] bg-[#F6F7F9] p-0.5 text-[11px] font-medium">
                   <button
                     type="button"
-                    onClick={() => setDiscountType("FLAT")}
+                    onClick={() =>
+                      setManualDiscount({ type: "FLAT", value: discountValue })
+                    }
                     className={`h-6 rounded-md px-2 transition-colors ${
                       discountType === "FLAT"
                         ? "bg-[#111111] text-white"
@@ -1311,7 +1328,12 @@ export default function AdminPosPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDiscountType("PERCENT")}
+                    onClick={() =>
+                      setManualDiscount({
+                        type: "PERCENT",
+                        value: discountValue,
+                      })
+                    }
                     className={`h-6 rounded-md px-2 transition-colors ${
                       discountType === "PERCENT"
                         ? "bg-[#111111] text-white"
@@ -1324,11 +1346,27 @@ export default function AdminPosPage() {
                 <input
                   type="number"
                   min={0}
+                  max={discountType === "PERCENT" ? 100 : undefined}
                   value={discountValue === "0" ? "" : discountValue}
-                  onChange={(e) => setDiscountValue(e.target.value || "0")}
+                  onChange={(e) =>
+                    setManualDiscount({
+                      type: discountType,
+                      value: e.target.value === "" ? "0" : e.target.value,
+                    })
+                  }
                   placeholder="0"
                   className="h-8 min-w-0 flex-1 rounded-lg border border-[#ECEEF2] bg-[#F6F7F9] px-2.5 font-mono text-[12px] font-medium text-[#111111] focus:border-[#111111] focus:bg-white focus:outline-none"
                 />
+                {manualDiscount !== null && autoSuggestedPct > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setManualDiscount(null)}
+                    title={`Reset to website discount (${autoSuggestedPct}%)`}
+                    className="h-8 shrink-0 rounded-lg bg-[#FFF1F2] px-2 font-mono text-[10.5px] font-semibold text-[#E11D2E] hover:bg-[#E11D2E] hover:text-white"
+                  >
+                    Auto {autoSuggestedPct}%
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setExtrasOpen((o) => !o)}
@@ -1344,13 +1382,6 @@ export default function AdminPosPage() {
                   </span>
                 </button>
               </div>
-
-              {autoProductDiscount > 0 && extraOrderDiscount > 0 && (
-                <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 font-sans text-[11px] font-medium text-amber-800">
-                  Product sale discount ({formatPrice(autoProductDiscount)}) is
-                  already applied. Extra discount stacks on top.
-                </p>
-              )}
 
               {extrasOpen && (
                 <div className="grid grid-cols-2 gap-2 border-t border-[#ECEEF2] pt-2">
@@ -1380,14 +1411,6 @@ export default function AdminPosPage() {
                   {formatPrice(regularSubtotal)}
                 </span>
               </div>
-              {autoProductDiscount > 0 && (
-                <div className="flex justify-between text-[#E11D2E]">
-                  <span>Product Discount (Auto)</span>
-                  <span className="font-medium tabular-nums">
-                    -{formatPrice(autoProductDiscount)}
-                  </span>
-                </div>
-              )}
               {manualItemDiscount > 0 && (
                 <div className="flex justify-between text-[#E11D2E]">
                   <span>Item Discount</span>
@@ -1396,11 +1419,14 @@ export default function AdminPosPage() {
                   </span>
                 </div>
               )}
-              {extraOrderDiscount > 0 && (
+              {orderDiscountAmount > 0 && (
                 <div className="flex justify-between text-[#E11D2E]">
-                  <span>Extra Discount</span>
+                  <span>
+                    Discount
+                    {discountType === "PERCENT" ? ` (${discNum}%)` : ""}
+                  </span>
                   <span className="font-medium tabular-nums">
-                    -{formatPrice(extraOrderDiscount)}
+                    -{formatPrice(orderDiscountAmount)}
                   </span>
                 </div>
               )}

@@ -21,6 +21,7 @@ const posCheckoutSchema = z.object({
   paymentRef: z.string().trim().max(120).optional(),
   discountType: z.enum(["FLAT", "PERCENT"]).nullable().optional(),
   discountValue: z.coerce.number().int().min(0).default(0),
+  useRegularPricing: z.boolean().optional().default(false),
   vatPercent: z.coerce.number().min(0).max(50).default(0),
   paymentMethod: z.enum(["CASH", "BKASH", "NAGAD", "CARD", "SPLIT"]),
   paidAmount: z.coerce.number().int().min(0),
@@ -191,11 +192,15 @@ export async function POST(request: Request) {
         }
 
         // Server-side price calculation (never trust client totals)
+        // When useRegularPricing is true (POS counter), items bill from regularPrice and
+        // the cashier's editable order Discount field (auto-prefilled with website %) controls the discount.
         const unitCost = v.costPrice ?? v.product.costPrice;
         const effectiveRegular = v.regularPrice ?? v.product.regularPrice;
         const effectiveSale = v.salePrice ?? v.product.salePrice;
         const hasCatalogSale =
-          effectiveSale !== null && effectiveSale < effectiveRegular;
+          !data.useRegularPricing &&
+          effectiveSale !== null &&
+          effectiveSale < effectiveRegular;
         const basePrice = hasCatalogSale ? effectiveSale : effectiveRegular;
         const catalogSaleDiscountPerUnit = hasCatalogSale
           ? effectiveRegular - effectiveSale
